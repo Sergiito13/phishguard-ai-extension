@@ -136,6 +136,32 @@
       "title": "About",
       "description": "Open-source extension for analyzing URLs using an experimental model.",
       "github": "View source on GitHub"
+    },
+    "history": {
+      "label": "Save analysis history",
+      "description": "Store up to 50 analyses in this browser. Off by default.",
+      "open": "View history"
     }
+  },
+  "history": {
+    "title": "History",
+    "subtitle": "Analyses saved in this browser",
+    "back": "Back",
+    "loading": "Loading history…",
+    "disabled": "Saving is disabled; previous records remain available.",
+    "enableSettings": "Open settings",
+    "emptyTitle": "No saved analyses yet",
+    "emptyDescription": "Enable history in Settings and analyze a URL. Only results produced after opting in are saved.",
+    "count_one": "{{count}} saved analysis",
+    "count_other": "{{count}} saved analyses",
+    "clear": "Clear history",
+    "confirmClear": "Delete all saved analyses?",
+    "cancel": "Cancel",
+    "deleteAll": "Delete all",
+    "deleteOne": "Delete the analysis of {{hostname}}",
+    "score": "Experimental score",
+    "model": "Model",
+    "disclaimer": "The score is not a phishing probability. A favorable classification does not guarantee a safe website.",
+    "storageError": "Unable to access local history. Please try again."
   }
 }

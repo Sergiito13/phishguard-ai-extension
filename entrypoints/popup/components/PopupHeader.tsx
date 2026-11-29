@@ -1,4 +1,4 @@
-import { Settings } from 'iconoir-react';
+import { Clock, Settings } from 'iconoir-react';
 import { useTranslation } from 'react-i18next';
 
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -6,9 +6,16 @@ import { LanguageSwitcher } from './LanguageSwitcher';
 interface PopupHeaderProps {
   isSettingsOpen: boolean;
   onSettingsClick: () => void;
+  isHistoryOpen: boolean;
+  onHistoryClick: () => void;
 }
 
-export function PopupHeader({ isSettingsOpen, onSettingsClick }: PopupHeaderProps) {
+export function PopupHeader({
+  isSettingsOpen,
+  onSettingsClick,
+  isHistoryOpen,
+  onHistoryClick,
+}: PopupHeaderProps) {
   const { t } = useTranslation();
   const settingsLabel = isSettingsOpen ? t('settings.back') : t('header.settings');
 
@@ -22,9 +29,18 @@ export function PopupHeader({ isSettingsOpen, onSettingsClick }: PopupHeaderProp
         />
         <p className="popup-header__subtitle">{t('header.subtitle')}</p>
       </div>
-
       <div className="popup-header__actions">
         <LanguageSwitcher />
+        <button
+          type="button"
+          className="popup-header__settings popup-header__history"
+          aria-label={t('history.title')}
+          title={t('history.title')}
+          aria-pressed={isHistoryOpen}
+          onClick={onHistoryClick}
+        >
+          <Clock width={19} height={19} strokeWidth={1.8} />
+        </button>
         <button
           type="button"
           className="popup-header__settings"
