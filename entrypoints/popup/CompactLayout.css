@@ -1,0 +1,148 @@
+/* ==========================================
+   PHISHGUARD AI — COMPACT ANALYSIS SUMMARY
+   Changes only the result/details views. The API and model are untouched.
+   ========================================== */
+
+/* Cap tall popups, but retain scroll for zoom/smaller displays. */
+.popup--result,
+.popup--details {
+  max-height: 570px;
+}
+
+.popup--result .popup-header,
+.popup--details .popup-header {
+  flex-shrink: 0;
+  padding-bottom: 8px;
+}
+
+.popup--result .popup-content,
+.popup--details .popup-content {
+  min-height: 0;
+  padding-top: 9px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(135, 233, 208, 0.2) transparent;
+}
+
+.popup--result .popup-content::-webkit-scrollbar,
+.popup--details .popup-content::-webkit-scrollbar {
+  width: 4px;
+}
+
+.popup--result .popup-content::-webkit-scrollbar-track,
+.popup--details .popup-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.popup--result .popup-content::-webkit-scrollbar-thumb,
+.popup--details .popup-content::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(135, 233, 208, 0.2);
+}
+
+.popup--result .popup-content::-webkit-scrollbar-button,
+.popup--details .popup-content::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.popup--result .popup-footer,
+.popup--details .popup-footer {
+  flex-shrink: 0;
+  margin-top: 8px;
+  padding-top: 8px;
+}
+
+/* Condense the summary without removing security information. */
+.popup--result .analysis-result {
+  gap: 6px;
+}
+
+.popup--result .analysis-result__site {
+  min-height: 34px;
+  padding: 6px 9px;
+}
+
+.popup--result .analysis-result__banner {
+  gap: 8px;
+  padding: 9px;
+}
+
+.popup--result .analysis-result__status-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.popup--result .analysis-result__banner-content {
+  gap: 2px;
+}
+
+.popup--result .analysis-result__title {
+  font-size: 13px;
+}
+
+.popup--result .analysis-result__description {
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.popup--result .analysis-result__overview {
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 12px;
+  padding: 0 5px;
+}
+
+.popup--result .score-indicator__ring {
+  width: 74px;
+  height: 74px;
+  padding: 6px;
+}
+
+.popup--result .score-indicator__value {
+  font-size: 18px;
+}
+
+.popup--result .score-indicator__label {
+  margin-top: 2px;
+  font-size: 7.5px;
+}
+
+.popup--result .analysis-result__facts {
+  gap: 4px;
+}
+
+.popup--result .analysis-result__fact dt {
+  font-size: 8.5px;
+}
+
+.popup--result .analysis-result__fact dd {
+  font-size: 10.5px;
+}
+
+.popup--result .analysis-result__advice {
+  gap: 8px;
+  padding: 8px;
+}
+
+.popup--result .analysis-result__advice h3 {
+  font-size: 10.5px;
+}
+
+.popup--result .analysis-result__advice p {
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.popup--result .analysis-result__details-button {
+  min-height: 34px;
+  padding: 7px 10px;
+}
+
+.popup--result .scan-button {
+  min-height: 37px;
+  margin-top: 8px;
+  padding: 8px 10px;
+}

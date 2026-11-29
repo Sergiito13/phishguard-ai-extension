@@ -16,6 +16,7 @@ import type { ScanStatusType } from './components/ScanStatus';
 
 import './App.css';
 import './AnalysisResult.css';
+import './CompactLayout.css';
 
 type ResultView = 'summary' | 'details';
 type PopupView = 'analysis' | 'settings';

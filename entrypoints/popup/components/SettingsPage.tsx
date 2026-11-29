@@ -118,14 +118,20 @@ export function SettingsPage({
         <h2 id="settings-privacy-title" className="settings-page__section-title">
           {t('settings.privacy.title')}
         </h2>
-        <div className="settings-page__card settings-page__privacy">
-          <ShieldCheck width={18} height={18} strokeWidth={1.8} aria-hidden="true" />
-          <div>
-            <strong>{t('settings.privacy.manualTitle')}</strong>
+        <details className="settings-page__card settings-page__privacy-disclosure">
+          <summary className="settings-page__privacy-summary">
+            <ShieldCheck width={18} height={18} strokeWidth={1.8} aria-hidden="true" />
+            <span className="settings-page__privacy-summary-copy">
+              <strong>{t('settings.privacy.manualTitle')}</strong>
+              <span>{t('settings.privacy.shortDescription')}</span>
+            </span>
+            <span className="settings-page__privacy-chevron" aria-hidden="true" />
+          </summary>
+          <div className="settings-page__privacy-body">
             <p>{t('settings.privacy.description')}</p>
             <p className="settings-page__muted">{t('settings.privacy.disclaimer')}</p>
           </div>
-        </div>
+        </details>
       </section>
 
       <section className="settings-page__section" aria-labelledby="settings-about-title">

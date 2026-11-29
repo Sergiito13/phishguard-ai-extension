@@ -129,7 +129,8 @@
       "title": "Privacy and security",
       "manualTitle": "You control the analysis",
       "description": "Analysis starts when you click Analyze URL or, if enabled, when you open the extension. We only send the origin (scheme, hostname and port), never paths, parameters or page content.",
-      "disclaimer": "Experimental model: results do not guarantee that a site is safe."
+      "disclaimer": "Experimental model: results do not guarantee that a site is safe.",
+      "shortDescription": "Only the URL origin is sent; view details."
     },
     "about": {
       "title": "About",

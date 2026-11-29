@@ -441,3 +441,144 @@
     transition: none;
   }
 }
+
+/* ==========================================
+   SETTINGS — COMPACT UI REFINEMENTS
+   Keep the existing layout and allow scrolling when needed.
+   ========================================== */
+
+.settings-page {
+  gap: 8px;
+}
+
+.settings-page__section {
+  gap: 5px;
+}
+
+.settings-page__top {
+  min-height: 28px;
+}
+
+.settings-page__card:not(.settings-page__privacy-disclosure) {
+  padding: 9px 10px;
+}
+
+.settings-page__preference-copy p {
+  margin-top: 3px;
+  font-size: 9.75px;
+  line-height: 1.35;
+}
+
+.settings-page__endpoint {
+  margin-top: 7px;
+  padding-top: 7px;
+}
+
+.settings-page__helper {
+  margin-top: 5px;
+  font-size: 9.25px;
+}
+
+/* The privacy statement stays discoverable without taking up five lines.
+   Native details/summary supports pointer, keyboard, and screen readers. */
+.settings-page__privacy-disclosure {
+  display: block;
+  padding: 0;
+}
+
+.settings-page__privacy-summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.settings-page__privacy-summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-page__privacy-summary > svg {
+  flex: 0 0 auto;
+  color: var(--brand-primary);
+}
+
+.settings-page__privacy-summary-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.settings-page__privacy-summary-copy strong {
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.settings-page__privacy-summary-copy > span {
+  color: var(--text-secondary);
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+.settings-page__privacy-chevron {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  margin: -4px 3px 0 0;
+  border-right: 1.5px solid var(--text-secondary);
+  border-bottom: 1.5px solid var(--text-secondary);
+  transform: rotate(45deg);
+  transition: transform 0.18s ease;
+}
+
+.settings-page__privacy-disclosure[open] .settings-page__privacy-chevron {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+
+.settings-page__privacy-body {
+  padding: 8px 10px 10px 37px;
+  border-top: 1px solid var(--border-default);
+}
+
+.settings-page__privacy-body p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.settings-page__privacy-body .settings-page__muted {
+  margin-top: 6px;
+  color: var(--text-muted);
+}
+
+.settings-page__about p {
+  margin-top: 3px;
+  font-size: 9.75px;
+  line-height: 1.35;
+}
+
+.settings-page__link {
+  margin-top: 5px;
+}
+
+.settings-page__privacy-summary:hover {
+  background: rgba(135, 233, 208, 0.04);
+}
+
+.settings-page__privacy-summary:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: -2px;
+  border-radius: var(--radius-md);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-page__privacy-chevron {
+    transition: none;
+  }
+}

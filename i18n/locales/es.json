@@ -129,7 +129,8 @@
       "title": "Privacidad y seguridad",
       "manualTitle": "Control de tus análisis",
       "description": "El análisis se inicia al pulsar Analizar URL o, si lo activas, al abrir la extensión. Solo enviamos el origen (protocolo, dominio y puerto), nunca rutas, parámetros ni contenido de la página.",
-      "disclaimer": "Modelo experimental: el resultado no garantiza que una web sea segura."
+      "disclaimer": "Modelo experimental: el resultado no garantiza que una web sea segura.",
+      "shortDescription": "Solo se envía el origen de la URL; ver detalles."
     },
     "about": {
       "title": "Acerca de",
