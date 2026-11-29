@@ -8,9 +8,11 @@ import { ScanButton } from './components/ScanButton';
 import { AnalysisResult } from './components/AnalysisResult';
 import { AnalysisDetails } from './components/AnalysisDetails';
 import { SettingsPage } from './components/SettingsPage';
+import { HistoryPage } from './components/HistoryPage';
 
 import { useActiveTab } from './hooks/useActiveTab';
 import { useAnalysisPreferences } from './hooks/useAnalysisPreferences';
+import { useAnalysisHistory } from './hooks/useAnalysisHistory';
 import { useUrlAnalysis } from './hooks/useUrlAnalysis';
 import type { ScanStatusType } from './components/ScanStatus';
 
@@ -19,13 +21,21 @@ import './AnalysisResult.css';
 import './CompactLayout.css';
 
 type ResultView = 'summary' | 'details';
-type PopupView = 'analysis' | 'settings';
+type PopupView = 'analysis' | 'settings' | 'history';
 
 function App() {
   const { t } = useTranslation();
   const website = useActiveTab();
   const { state: analysis, analyze } = useUrlAnalysis();
   const { state: preferences, setAutoAnalyzeOnOpen } = useAnalysisPreferences();
+  const {
+    state: history,
+    recordAnalysis,
+    setEnabled: setHistoryEnabled,
+    removeEntry,
+    clearHistory,
+  } = useAnalysisHistory();
+  const savedResultRef = useRef<object | null>(null);
   const automaticScanDecisionTaken = useRef(false);
   const hasOpenedSettings = useRef(false);
 
@@ -56,6 +66,14 @@ function App() {
     }
   }, [preferences.status, preferences.autoAnalyzeOnOpen, website, analysis.status, analyze]);
 
+  // Record each successful request once (manual or automatic) after a user opt-in.
+  // recordAnalysis checks the latest stored consent before persisting anything.
+  useEffect(() => {
+    if (analysis.status !== 'success' || savedResultRef.current === analysis.result) return;
+    savedResultRef.current = analysis.result;
+    void recordAnalysis(analysis.result);
+  }, [analysis, recordAnalysis]);
+
   const isWebsiteAvailable = website.status === 'ready';
   const isScanning = analysis.status === 'scanning';
   const result =
@@ -63,6 +81,7 @@ function App() {
   const hasResult = result !== null;
   const isDetailsView = hasResult && resultView === 'details';
   const isSettingsView = popupView === 'settings';
+  const isHistoryView = popupView === 'history';
 
   let scanStatus: ScanStatusType = 'idle';
   if (website.status === 'loading') scanStatus = 'loading';
@@ -97,17 +116,29 @@ function App() {
     setPopupView((current) => (current === 'settings' ? 'analysis' : 'settings'));
   }
 
-  const popupClassName = isSettingsView
-    ? 'popup popup--settings'
-    : isDetailsView
-      ? 'popup popup--details'
-      : hasResult
-        ? 'popup popup--result'
-        : 'popup';
+  function toggleHistory() {
+    hasOpenedSettings.current = true;
+    setPopupView((current) => (current === 'history' ? 'analysis' : 'history'));
+  }
+
+  const popupClassName = isHistoryView
+    ? 'popup popup--history'
+    : isSettingsView
+      ? 'popup popup--settings'
+      : isDetailsView
+        ? 'popup popup--details'
+        : hasResult
+          ? 'popup popup--result'
+          : 'popup';
 
   return (
     <div className={popupClassName}>
-      <PopupHeader isSettingsOpen={isSettingsView} onSettingsClick={toggleSettings} />
+      <PopupHeader
+        isSettingsOpen={isSettingsView}
+        onSettingsClick={toggleSettings}
+        isHistoryOpen={isHistoryView}
+        onHistoryClick={toggleHistory}
+      />
 
       <main className="popup-content">
         {isSettingsView ? (
@@ -115,6 +146,20 @@ function App() {
             onBack={() => setPopupView('analysis')}
             preferences={preferences}
             onAutomaticAnalysisChange={setAutoAnalyzeOnOpen}
+            history={history}
+            onHistoryChange={setHistoryEnabled}
+            onViewHistory={() => {
+              hasOpenedSettings.current = true;
+              setPopupView('history');
+            }}
+          />
+        ) : isHistoryView ? (
+          <HistoryPage
+            history={history}
+            onBack={() => setPopupView('analysis')}
+            onOpenSettings={() => setPopupView('settings')}
+            onDelete={removeEntry}
+            onClear={clearHistory}
           />
         ) : (
           <section className="popup-section">

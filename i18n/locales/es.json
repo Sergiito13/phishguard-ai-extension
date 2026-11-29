@@ -136,6 +136,33 @@
       "title": "Acerca de",
       "description": "Extensión de código abierto para analizar URL con un modelo experimental.",
       "github": "Ver código en GitHub"
+    },
+    "history": {
+      "label": "Guardar historial de análisis",
+      "description": "Guarda hasta 50 análisis en este navegador. Desactivado por defecto.",
+      "open": "Ver historial"
     }
+  },
+  "history": {
+    "title": "Historial",
+    "subtitle": "Análisis guardados en este navegador",
+    "back": "Volver",
+    "loading": "Cargando historial…",
+    "disabled": "El guardado está desactivado; los registros anteriores se conservan.",
+    "enableSettings": "Abrir configuración",
+    "emptyTitle": "Aún no hay análisis guardados",
+    "emptyDescription": "Activa el historial en Configuración y analiza una URL. Solo se guardan resultados posteriores a la activación.",
+    "count_one": "{{count}} análisis guardado",
+    "count_other": "{{count}} análisis guardados",
+    "clear": "Vaciar historial",
+    "confirmClear": "¿Eliminar todos los análisis guardados?",
+    "cancel": "Cancelar",
+    "deleteAll": "Eliminar todo",
+    "deleteOne": "Eliminar el análisis de {{hostname}}",
+    "score": "Puntuación experimental",
+    "model": "Modelo",
+    "disclaimer": "La puntuación no es una probabilidad de phishing. Una clasificación favorable no garantiza que la web sea segura.",
+    "storageError": "No se pudo acceder al historial local. Inténtalo de nuevo.",
+    "scoreShort": "Punt."
   }
 }

@@ -582,3 +582,33 @@
     transition: none;
   }
 }
+
+/* Compact two-preference group: no extra card per switch. */
+.settings-page__preference-group {
+  padding: 0 11px;
+}
+.settings-page__preference-group > .settings-page__preference {
+  padding: 10px 0;
+}
+.settings-page__preference--divider {
+  border-top: 1px solid var(--border-default);
+}
+.settings-page__history-open {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 0;
+  margin-top: 3px;
+  border: 0;
+  background: transparent;
+  color: var(--brand-primary);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.settings-page__history-open:hover {
+  color: var(--brand-light);
+}
+.settings-page__history-open:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}

@@ -5,12 +5,16 @@ import { browser } from 'wxt/browser';
 import { API_BASE_URL } from '../../../lib/api/analysis';
 import { useApiHealth } from '../hooks/useApiHealth';
 import type { AnalysisPreferencesState } from '../hooks/useAnalysisPreferences';
+import type { AnalysisHistoryState } from '../hooks/useAnalysisHistory';
 import '../SettingsPage.css';
 
 interface SettingsPageProps {
   onBack: () => void;
   preferences: AnalysisPreferencesState;
   onAutomaticAnalysisChange: (enabled: boolean) => Promise<void>;
+  history: AnalysisHistoryState;
+  onHistoryChange: (enabled: boolean) => Promise<void>;
+  onViewHistory: () => void;
 }
 
 const API_ORIGIN = new URL(API_BASE_URL).origin;
@@ -20,6 +24,9 @@ export function SettingsPage({
   onBack,
   preferences,
   onAutomaticAnalysisChange,
+  history,
+  onHistoryChange,
+  onViewHistory,
 }: SettingsPageProps) {
   const { t } = useTranslation();
   const { state, checkConnection } = useApiHealth();
@@ -48,27 +55,57 @@ export function SettingsPage({
         <h2 id="settings-preferences-title" className="settings-page__section-title">
           {t('settings.preferences.title')}
         </h2>
-        <div className="settings-page__card settings-page__preference">
-          <div className="settings-page__preference-copy">
-            <strong>{t('settings.preferences.autoAnalyzeLabel')}</strong>
-            <p id="settings-auto-analyze-description">
-              {t('settings.preferences.autoAnalyzeDescription')}
-            </p>
+        <div className="settings-page__card settings-page__preference-group">
+          <div className="settings-page__preference">
+            <div className="settings-page__preference-copy">
+              <strong>{t('settings.preferences.autoAnalyzeLabel')}</strong>
+              <p id="settings-auto-analyze-description">
+                {t('settings.preferences.autoAnalyzeDescription')}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              className="settings-page__switch"
+              aria-label={t('settings.preferences.autoAnalyzeLabel')}
+              aria-describedby="settings-auto-analyze-description"
+              aria-checked={preferences.autoAnalyzeOnOpen}
+              aria-busy={preferences.status === 'saving'}
+              disabled={preferences.status !== 'ready'}
+              onClick={() => void onAutomaticAnalysisChange(!preferences.autoAnalyzeOnOpen)}
+            >
+              <span className="settings-page__switch-knob" aria-hidden="true" />
+            </button>
           </div>
-          <button
-            type="button"
-            role="switch"
-            className="settings-page__switch"
-            aria-label={t('settings.preferences.autoAnalyzeLabel')}
-            aria-describedby="settings-auto-analyze-description"
-            aria-checked={preferences.autoAnalyzeOnOpen}
-            aria-busy={preferences.status === 'saving'}
-            disabled={preferences.status !== 'ready'}
-            onClick={() => void onAutomaticAnalysisChange(!preferences.autoAnalyzeOnOpen)}
-          >
-            <span className="settings-page__switch-knob" aria-hidden="true" />
-          </button>
+          <div className="settings-page__preference settings-page__preference--divider">
+            <div className="settings-page__preference-copy">
+              <strong>{t('settings.history.label')}</strong>
+              <p id="settings-history-description">{t('settings.history.description')}</p>
+              <button type="button" className="settings-page__history-open" onClick={onViewHistory}>
+                {t('settings.history.open')}
+                <span aria-hidden="true"> ↗</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              className="settings-page__switch"
+              aria-label={t('settings.history.label')}
+              aria-describedby="settings-history-description"
+              aria-checked={history.enabled}
+              aria-busy={history.busy}
+              disabled={history.status !== 'ready' || history.busy}
+              onClick={() => void onHistoryChange(!history.enabled)}
+            >
+              <span className="settings-page__switch-knob" aria-hidden="true" />
+            </button>
+          </div>
         </div>
+        {history.error && (
+          <p className="settings-page__preference-error" role="alert">
+            {t('history.storageError')}
+          </p>
+        )}
         {preferences.status === 'error' && (
           <p className="settings-page__preference-error" role="alert">
             {t('settings.preferences.storageError')}
