@@ -34,6 +34,13 @@ export function HistoryPage({
     }).format(new Date(timestamp));
   }
 
+  function formatFullDate(timestamp: number): string {
+    return new Intl.DateTimeFormat(locale, {
+      dateStyle: 'full',
+      timeStyle: 'short',
+    }).format(new Date(timestamp));
+  }
+
   function formatScore(score: number): string {
     return score.toLocaleString(locale, {
       minimumFractionDigits: 2,
@@ -82,7 +89,7 @@ export function HistoryPage({
 
       {history.status === 'ready' && history.entries.length === 0 && (
         <div className="history-page__empty">
-          <Clock width={27} height={27} strokeWidth={1.5} aria-hidden="true" />
+          <Clock width={25} height={25} strokeWidth={1.5} aria-hidden="true" />
           <strong>{t('history.emptyTitle')}</strong>
           <p>{t('history.emptyDescription')}</p>
         </div>
@@ -103,6 +110,7 @@ export function HistoryPage({
               </button>
             )}
           </div>
+
           {confirmClear && (
             <div
               className="history-page__confirm"
@@ -131,22 +139,22 @@ export function HistoryPage({
               </div>
             </div>
           )}
+
           <ul className="history-page__list">
             {history.entries.map((entry: AnalysisHistoryEntry) => {
               const flagged = entry.prediction === 'potential_phishing';
               const StatusIcon = flagged ? WarningTriangle : ShieldCheck;
+              const score = formatScore(entry.score);
+
               return (
                 <li className="history-page__item" key={entry.id}>
                   <div className="history-page__item-top">
-                    <StatusIcon
-                      width={18}
-                      height={18}
-                      strokeWidth={1.8}
-                      className={
-                        flagged ? 'history-page__icon--danger' : 'history-page__icon--safe'
-                      }
+                    <span
+                      className={`history-page__status-icon ${flagged ? 'history-page__icon--danger' : 'history-page__icon--safe'}`}
                       aria-hidden="true"
-                    />
+                    >
+                      <StatusIcon width={18} height={18} strokeWidth={1.8} />
+                    </span>
                     <div className="history-page__item-main">
                       <strong title={entry.origin}>{entry.hostname}</strong>
                       <span
@@ -157,6 +165,14 @@ export function HistoryPage({
                         {t(flagged ? 'result.phishingTitle' : 'result.safeTitle')}
                       </span>
                     </div>
+                    <span
+                      className="history-page__score"
+                      aria-label={`${t('history.score')}: ${score}`}
+                      title={t('history.score')}
+                    >
+                      <small aria-hidden="true">{t('history.scoreShort')}</small>
+                      <strong aria-hidden="true">{score}</strong>
+                    </span>
                     <button
                       className="history-page__delete"
                       type="button"
@@ -169,11 +185,13 @@ export function HistoryPage({
                     </button>
                   </div>
                   <div className="history-page__item-meta">
-                    <span>{formatDate(entry.checkedAt)}</span>
-                    <span>
-                      {t('history.score')}: {formatScore(entry.score)}
-                    </span>
-                    <span title={entry.modelVersion}>
+                    <time
+                      dateTime={new Date(entry.checkedAt).toISOString()}
+                      title={formatFullDate(entry.checkedAt)}
+                    >
+                      {formatDate(entry.checkedAt)}
+                    </time>
+                    <span className="history-page__model" title={entry.modelVersion}>
                       {t('history.model')}: {entry.modelVersion}
                     </span>
                   </div>

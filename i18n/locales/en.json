@@ -162,6 +162,7 @@
     "score": "Experimental score",
     "model": "Model",
     "disclaimer": "The score is not a phishing probability. A favorable classification does not guarantee a safe website.",
-    "storageError": "Unable to access local history. Please try again."
+    "storageError": "Unable to access local history. Please try again.",
+    "scoreShort": "Score"
   }
 }

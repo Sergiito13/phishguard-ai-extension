@@ -162,6 +162,7 @@
     "score": "Puntuación experimental",
     "model": "Modelo",
     "disclaimer": "La puntuación no es una probabilidad de phishing. Una clasificación favorable no garantiza que la web sea segura.",
-    "storageError": "No se pudo acceder al historial local. Inténtalo de nuevo."
+    "storageError": "No se pudo acceder al historial local. Inténtalo de nuevo.",
+    "scoreShort": "Punt."
   }
 }
