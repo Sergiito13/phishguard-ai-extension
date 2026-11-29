@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PopupHeader } from './components/PopupHeader';
@@ -10,6 +10,7 @@ import { AnalysisDetails } from './components/AnalysisDetails';
 import { SettingsPage } from './components/SettingsPage';
 
 import { useActiveTab } from './hooks/useActiveTab';
+import { useAnalysisPreferences } from './hooks/useAnalysisPreferences';
 import { useUrlAnalysis } from './hooks/useUrlAnalysis';
 import type { ScanStatusType } from './components/ScanStatus';
 
@@ -23,9 +24,36 @@ function App() {
   const { t } = useTranslation();
   const website = useActiveTab();
   const { state: analysis, analyze } = useUrlAnalysis();
+  const { state: preferences, setAutoAnalyzeOnOpen } = useAnalysisPreferences();
+  const automaticScanDecisionTaken = useRef(false);
+  const hasOpenedSettings = useRef(false);
 
   const [resultView, setResultView] = useState<ResultView>('summary');
   const [popupView, setPopupView] = useState<PopupView>('analysis');
+
+  // Decide once per popup opening, after both the tab and the saved preference load.
+  // React StrictMode can re-run effects in development; the ref prevents duplicates.
+  useEffect(() => {
+    if (
+      automaticScanDecisionTaken.current ||
+      (preferences.status !== 'ready' && preferences.status !== 'error') ||
+      website.status === 'loading'
+    ) {
+      return;
+    }
+
+    automaticScanDecisionTaken.current = true;
+
+    if (
+      preferences.status === 'ready' &&
+      preferences.autoAnalyzeOnOpen &&
+      website.status === 'ready' &&
+      analysis.status === 'idle' &&
+      !hasOpenedSettings.current
+    ) {
+      void analyze(website.url);
+    }
+  }, [preferences.status, preferences.autoAnalyzeOnOpen, website, analysis.status, analyze]);
 
   const isWebsiteAvailable = website.status === 'ready';
   const isScanning = analysis.status === 'scanning';
@@ -64,6 +92,7 @@ function App() {
   }
 
   function toggleSettings() {
+    hasOpenedSettings.current = true;
     setPopupView((current) => (current === 'settings' ? 'analysis' : 'settings'));
   }
 
@@ -81,7 +110,11 @@ function App() {
 
       <main className="popup-content">
         {isSettingsView ? (
-          <SettingsPage onBack={() => setPopupView('analysis')} />
+          <SettingsPage
+            onBack={() => setPopupView('analysis')}
+            preferences={preferences}
+            onAutomaticAnalysisChange={setAutoAnalyzeOnOpen}
+          />
         ) : (
           <section className="popup-section">
             {result && website.status === 'ready' ? (

@@ -4,16 +4,23 @@ import { browser } from 'wxt/browser';
 
 import { API_BASE_URL } from '../../../lib/api/analysis';
 import { useApiHealth } from '../hooks/useApiHealth';
+import type { AnalysisPreferencesState } from '../hooks/useAnalysisPreferences';
 import '../SettingsPage.css';
 
 interface SettingsPageProps {
   onBack: () => void;
+  preferences: AnalysisPreferencesState;
+  onAutomaticAnalysisChange: (enabled: boolean) => Promise<void>;
 }
 
 const API_ORIGIN = new URL(API_BASE_URL).origin;
 const REPOSITORY_URL = 'https://github.com/Sergiito13/phishguard-ai-extension';
 
-export function SettingsPage({ onBack }: SettingsPageProps) {
+export function SettingsPage({
+  onBack,
+  preferences,
+  onAutomaticAnalysisChange,
+}: SettingsPageProps) {
   const { t } = useTranslation();
   const { state, checkConnection } = useApiHealth();
   const extensionVersion = browser.runtime.getManifest().version;
@@ -36,6 +43,38 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
         </button>
         <h1 id="settings-page-title">{t('settings.title')}</h1>
       </div>
+
+      <section className="settings-page__section" aria-labelledby="settings-preferences-title">
+        <h2 id="settings-preferences-title" className="settings-page__section-title">
+          {t('settings.preferences.title')}
+        </h2>
+        <div className="settings-page__card settings-page__preference">
+          <div className="settings-page__preference-copy">
+            <strong>{t('settings.preferences.autoAnalyzeLabel')}</strong>
+            <p id="settings-auto-analyze-description">
+              {t('settings.preferences.autoAnalyzeDescription')}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            className="settings-page__switch"
+            aria-label={t('settings.preferences.autoAnalyzeLabel')}
+            aria-describedby="settings-auto-analyze-description"
+            aria-checked={preferences.autoAnalyzeOnOpen}
+            aria-busy={preferences.status === 'saving'}
+            disabled={preferences.status !== 'ready'}
+            onClick={() => void onAutomaticAnalysisChange(!preferences.autoAnalyzeOnOpen)}
+          >
+            <span className="settings-page__switch-knob" aria-hidden="true" />
+          </button>
+        </div>
+        {preferences.status === 'error' && (
+          <p className="settings-page__preference-error" role="alert">
+            {t('settings.preferences.storageError')}
+          </p>
+        )}
+      </section>
 
       <section className="settings-page__section" aria-labelledby="settings-api-title">
         <h2 id="settings-api-title" className="settings-page__section-title">

@@ -78,7 +78,7 @@
 .settings-page {
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 10px;
   min-width: 0;
   padding: 0 4px 2px 0;
 }
@@ -345,6 +345,99 @@
 
 @media (prefers-reduced-motion: reduce) {
   .settings-page__check-button {
+    transition: none;
+  }
+}
+
+/* ==========================================
+   ANALYSIS PREFERENCES
+   ========================================== */
+
+.settings-page__preference {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-page__preference-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.settings-page__preference-copy strong {
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.settings-page__preference-copy p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.settings-page__switch {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 24px;
+  padding: 3px;
+  border: 1px solid var(--border-hover);
+  border-radius: 999px;
+  background: rgba(160, 185, 179, 0.13);
+  cursor: pointer;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.settings-page__switch-knob {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  transform: translateX(0);
+  transition:
+    transform 0.18s ease,
+    background 0.18s ease;
+}
+
+.settings-page__switch[aria-checked='true'] {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary);
+}
+
+.settings-page__switch[aria-checked='true'] .settings-page__switch-knob {
+  transform: translateX(18px);
+  background: var(--bg-primary);
+}
+
+.settings-page__switch:hover:not(:disabled) {
+  border-color: var(--brand-primary);
+}
+
+.settings-page__switch:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.settings-page__switch:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 3px;
+}
+
+.settings-page__preference-error {
+  margin: 0;
+  color: var(--status-danger);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-page__switch,
+  .settings-page__switch-knob {
     transition: none;
   }
 }
