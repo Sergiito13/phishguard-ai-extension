@@ -108,6 +108,12 @@
     "back": "Back",
     "title": "Settings",
     "subtitle": "PhishGuard AI information and preferences.",
+    "preferences": {
+      "title": "Analysis preferences",
+      "autoAnalyzeLabel": "Analyze when opening the extension",
+      "autoAnalyzeDescription": "Analyze the active tab’s domain when the popup opens. Does not monitor browsing in the background.",
+      "storageError": "Could not access preference storage. Manual analysis is still available."
+    },
     "api": {
       "title": "Analysis engine",
       "connected": "API connected",
@@ -121,9 +127,10 @@
     },
     "privacy": {
       "title": "Privacy and security",
-      "manualTitle": "Manual analysis",
-      "description": "Only when you click Analyze URL do we send the origin (scheme, hostname and port). Paths, parameters and page content are not sent.",
-      "disclaimer": "Experimental model: results do not guarantee that a site is safe."
+      "manualTitle": "You control the analysis",
+      "description": "Analysis starts when you click Analyze URL or, if enabled, when you open the extension. We only send the origin (scheme, hostname and port), never paths, parameters or page content.",
+      "disclaimer": "Experimental model: results do not guarantee that a site is safe.",
+      "shortDescription": "Only the URL origin is sent; view details."
     },
     "about": {
       "title": "About",

@@ -108,6 +108,12 @@
     "back": "Volver",
     "title": "Configuración",
     "subtitle": "Información y preferencias de PhishGuard AI.",
+    "preferences": {
+      "title": "Preferencias de análisis",
+      "autoAnalyzeLabel": "Analizar al abrir la extensión",
+      "autoAnalyzeDescription": "Analiza el dominio de la pestaña activa al abrir el popup. No vigila la navegación en segundo plano.",
+      "storageError": "No se pudo acceder al almacenamiento de preferencias. El análisis manual sigue disponible."
+    },
     "api": {
       "title": "Motor de análisis",
       "connected": "API conectada",
@@ -121,9 +127,10 @@
     },
     "privacy": {
       "title": "Privacidad y seguridad",
-      "manualTitle": "Análisis manual",
-      "description": "Solo al pulsar Analizar URL enviamos el origen (protocolo, dominio y puerto). No enviamos rutas, parámetros ni contenido de la página.",
-      "disclaimer": "Modelo experimental: el resultado no garantiza que una web sea segura."
+      "manualTitle": "Control de tus análisis",
+      "description": "El análisis se inicia al pulsar Analizar URL o, si lo activas, al abrir la extensión. Solo enviamos el origen (protocolo, dominio y puerto), nunca rutas, parámetros ni contenido de la página.",
+      "disclaimer": "Modelo experimental: el resultado no garantiza que una web sea segura.",
+      "shortDescription": "Solo se envía el origen de la URL; ver detalles."
     },
     "about": {
       "title": "Acerca de",
