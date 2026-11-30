@@ -111,8 +111,11 @@
     "preferences": {
       "title": "Preferencias de análisis",
       "autoAnalyzeLabel": "Analizar al abrir la extensión",
-      "autoAnalyzeDescription": "Analiza el dominio de la pestaña activa al abrir el popup. No vigila la navegación en segundo plano.",
-      "storageError": "No se pudo acceder al almacenamiento de preferencias. El análisis manual sigue disponible."
+      "autoAnalyzeDescription": "Analiza el dominio de la pestaña activa al abrir el popup.",
+      "storageError": "No se pudo acceder al almacenamiento de preferencias. El análisis manual sigue disponible.",
+      "backgroundLabel": "Analizar durante la navegación",
+      "backgroundDescription": "Analiza la pestaña activa al visitar o cambiar de sitio web, sin abrir la extensión. Solicita permiso para leer las URL de las pestañas.",
+      "backgroundPermissionDenied": "No se concedió el permiso de pestañas. El análisis en segundo plano sigue desactivado."
     },
     "api": {
       "title": "Motor de análisis",
@@ -128,7 +131,7 @@
     "privacy": {
       "title": "Privacidad y seguridad",
       "manualTitle": "Control de tus análisis",
-      "description": "El análisis se inicia al pulsar Analizar URL o, si lo activas, al abrir la extensión. Solo enviamos el origen (protocolo, dominio y puerto), nunca rutas, parámetros ni contenido de la página.",
+      "description": "El análisis puede iniciarse manualmente, al abrir el popup o al navegar si activas cada opción. Solo se envía al servidor el origen (protocolo, dominio y puerto). Nunca enviamos rutas, parámetros ni contenido de la página. El historial solo se guarda si lo autorizas.",
       "disclaimer": "Modelo experimental: el resultado no garantiza que una web sea segura.",
       "shortDescription": "Solo se envía el origen de la URL; ver detalles."
     },

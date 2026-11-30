@@ -62,6 +62,27 @@ export function useAnalysisHistory() {
     };
   }, []);
 
+  // Background scans may append entries while the popup is mounted.
+  useEffect(() => {
+    const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area !== 'local') return;
+      if (changes[HISTORY_ENTRIES_KEY]) {
+        setState((previous) => ({
+          ...previous,
+          entries: parseHistoryEntries(changes[HISTORY_ENTRIES_KEY]?.newValue),
+        }));
+      }
+      if (changes[HISTORY_ENABLED_KEY]) {
+        setState((previous) => ({
+          ...previous,
+          enabled: changes[HISTORY_ENABLED_KEY]?.newValue === true,
+        }));
+      }
+    };
+    browser.storage.onChanged.addListener(onChanged);
+    return () => browser.storage.onChanged.removeListener(onChanged);
+  }, []);
+
   const recordAnalysis = useCallback(
     async (result: AnalysisResponse) => {
       try {

@@ -27,7 +27,11 @@ function App() {
   const { t } = useTranslation();
   const website = useActiveTab();
   const { state: analysis, analyze } = useUrlAnalysis();
-  const { state: preferences, setAutoAnalyzeOnOpen } = useAnalysisPreferences();
+  const {
+    state: preferences,
+    setAutoAnalyzeOnOpen,
+    setBackgroundAnalysisEnabled,
+  } = useAnalysisPreferences();
   const {
     state: history,
     recordAnalysis,
@@ -146,6 +150,7 @@ function App() {
             onBack={() => setPopupView('analysis')}
             preferences={preferences}
             onAutomaticAnalysisChange={setAutoAnalyzeOnOpen}
+            onBackgroundAnalysisChange={setBackgroundAnalysisEnabled}
             history={history}
             onHistoryChange={setHistoryEnabled}
             onViewHistory={() => {

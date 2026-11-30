@@ -111,8 +111,11 @@
     "preferences": {
       "title": "Analysis preferences",
       "autoAnalyzeLabel": "Analyze when opening the extension",
-      "autoAnalyzeDescription": "Analyze the active tab’s domain when the popup opens. Does not monitor browsing in the background.",
-      "storageError": "Could not access preference storage. Manual analysis is still available."
+      "autoAnalyzeDescription": "Analyzes the active tab’s domain when the popup opens.",
+      "storageError": "Could not access preference storage. Manual analysis is still available.",
+      "backgroundLabel": "Analyze while browsing",
+      "backgroundDescription": "Analyzes the active tab when you visit or switch websites, without opening the extension. Requires permission to read tab URLs.",
+      "backgroundPermissionDenied": "Tab access was not granted. Background analysis remains disabled."
     },
     "api": {
       "title": "Analysis engine",
@@ -128,7 +131,7 @@
     "privacy": {
       "title": "Privacy and security",
       "manualTitle": "You control the analysis",
-      "description": "Analysis starts when you click Analyze URL or, if enabled, when you open the extension. We only send the origin (scheme, hostname and port), never paths, parameters or page content.",
+      "description": "Analysis can start manually, when the popup opens, or while browsing if you enable each option. Only the origin (scheme, hostname and port) is sent to the server. Paths, parameters and page content are never sent. History is saved only with your consent.",
       "disclaimer": "Experimental model: results do not guarantee that a site is safe.",
       "shortDescription": "Only the URL origin is sent; view details."
     },
