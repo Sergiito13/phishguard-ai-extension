@@ -115,7 +115,10 @@
       "storageError": "Could not access preference storage. Manual analysis is still available.",
       "backgroundLabel": "Analyze while browsing",
       "backgroundDescription": "Analyzes the active tab when you visit or switch websites, without opening the extension. Requires permission to read tab URLs.",
-      "backgroundPermissionDenied": "Tab access was not granted. Background analysis remains disabled."
+      "backgroundPermissionDenied": "Tab access was not granted. Background analysis remains disabled.",
+      "threatNotificationsLabel": "Potential phishing notifications",
+      "threatNotificationsDescription": "Show a system alert if background analysis flags a website as potential phishing. Requires permission.",
+      "notificationsPermissionDenied": "Notification permission was not granted."
     },
     "api": {
       "title": "Analysis engine",
@@ -167,5 +170,9 @@
     "disclaimer": "The score is not a phishing probability. A favorable classification does not guarantee a safe website.",
     "storageError": "Unable to access local history. Please try again.",
     "scoreShort": "Score"
+  },
+  "threatAlert": {
+    "title": "⚠ Potential phishing detected",
+    "message": "PhishGuard AI flagged {{hostname}} as potential phishing. The model is experimental. Avoid entering sensitive information."
   }
 }

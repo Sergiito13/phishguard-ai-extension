@@ -8,44 +8,185 @@ import {
   parseHistoryEntries,
   toHistoryEntry,
 } from '../lib/history/analysisHistory';
-import { BACKGROUND_ANALYSIS_ENABLED_KEY } from '../lib/preferences/analysisPreferences';
+import {
+  BACKGROUND_ANALYSIS_ENABLED_KEY,
+  THREAT_NOTIFICATIONS_ENABLED_KEY,
+  INTERFACE_LANGUAGE_KEY,
+} from '../lib/preferences/analysisPreferences';
+import es from '../i18n/locales/es.json';
+import en from '../i18n/locales/en.json';
 
-// Memory-only cache: no persistent browsing log is stored when history is disabled.
-// This cache may reset when Chrome suspends the MV3 service worker.
+// A badge is scoped to a browser TAB, not globally to all websites.
+// This bridge supports Chrome MV3 (action) and Firefox MV2 (browserAction).
+type BadgeAction = {
+  setBadgeText(details: { text: string; tabId?: number }): Promise<void>;
+  setBadgeBackgroundColor(details: { color: string; tabId?: number }): Promise<void>;
+  setTitle(details: { title: string; tabId?: number }): Promise<void>;
+};
+
+function getBadgeAction(): BadgeAction | undefined {
+  const api = browser as unknown as { action?: BadgeAction; browserAction?: BadgeAction };
+  return api.action ?? api.browserAction;
+}
+
+interface CachedClassification {
+  expiresAt: number;
+  threat: boolean;
+}
+
+// In-memory only; MV3 may clear these when the service worker sleeps.
 const SUCCESS_TTL_MS = 10 * 60 * 1000;
 const ERROR_TTL_MS = 60 * 1000;
 const MAX_CACHED_ORIGINS = 100;
+const MAX_ALERTED_ORIGINS = 100;
 
 export default defineBackground(() => {
-  const checkedUntil = new Map<string, number>();
+  const checkedOrigins = new Map<string, CachedClassification>();
+  const notifiedOrigins = new Map<string, number>();
+  const notifyingOrigins = new Set<string>();
   const inflight = new Map<string, AbortController>();
+  const badgeTabIds = new Set<number>();
+
+  function rememberResult(origin: string, threat: boolean, milliseconds: number) {
+    checkedOrigins.delete(origin);
+    checkedOrigins.set(origin, { threat, expiresAt: Date.now() + milliseconds });
+    while (checkedOrigins.size > MAX_CACHED_ORIGINS) {
+      const oldest = checkedOrigins.keys().next().value;
+      if (oldest === undefined) break;
+      checkedOrigins.delete(oldest);
+    }
+  }
+
+  function wasRecentlyNotified(origin: string) {
+    const expiry = notifiedOrigins.get(origin);
+    return expiry !== undefined && expiry > Date.now();
+  }
+
+  function rememberNotification(origin: string) {
+    notifiedOrigins.delete(origin);
+    notifiedOrigins.set(origin, Date.now() + SUCCESS_TTL_MS);
+    while (notifiedOrigins.size > MAX_ALERTED_ORIGINS) {
+      const oldest = notifiedOrigins.keys().next().value;
+      if (oldest === undefined) break;
+      notifiedOrigins.delete(oldest);
+    }
+  }
+
+  async function setTabBadge(tabId: number, threat: boolean, hostname?: string) {
+    const action = getBadgeAction();
+    if (!action) return;
+
+    try {
+      await action.setBadgeText({ tabId, text: threat ? '!' : '' });
+      if (threat) {
+        badgeTabIds.add(tabId);
+        await action.setBadgeBackgroundColor({ tabId, color: '#D74B60' });
+        await action.setTitle({
+          tabId,
+          title: `PhishGuard AI — posible phishing (experimental): ${hostname ?? ''}`,
+        });
+      } else {
+        badgeTabIds.delete(tabId);
+        await action.setTitle({ tabId, title: 'PhishGuard AI' });
+      }
+    } catch (error) {
+      // A tab may have closed while its badge was being updated.
+      console.debug('[PhishGuard] Could not update tab badge:', error);
+    }
+  }
+
+  async function clearAllBadges() {
+    const tabIds = [...badgeTabIds];
+    badgeTabIds.clear();
+    await Promise.all(tabIds.map((tabId) => setTabBadge(tabId, false)));
+  }
 
   function stopBackgroundAnalysis() {
     for (const controller of inflight.values()) controller.abort();
     inflight.clear();
-    checkedUntil.clear();
+    checkedOrigins.clear();
+    notifiedOrigins.clear();
+    void clearAllBadges();
   }
 
-  function cache(origin: string, milliseconds: number) {
-    checkedUntil.delete(origin);
-    checkedUntil.set(origin, Date.now() + milliseconds);
-
-    while (checkedUntil.size > MAX_CACHED_ORIGINS) {
-      const oldest = checkedUntil.keys().next().value;
-      if (oldest === undefined) break;
-      checkedUntil.delete(oldest);
+  async function isStillCurrent(tabId: number, origin: string) {
+    try {
+      const tab = await browser.tabs.get(tabId);
+      if (!tab.active || tab.incognito || !tab.url) return false;
+      const current = new URL(tab.url);
+      return current.origin === origin;
+    } catch {
+      return false;
     }
   }
 
-  // Only process a navigation after the user's explicit opt-in AND the
-  // optional 'tabs' permission have been verified.
-  async function analyzeActiveOrigin(rawUrl: string) {
+  async function updateCurrentTabBadge(tabId: number, origin: string, threat: boolean) {
+    if (!(await isStillCurrent(tabId, origin))) return;
+    await setTabBadge(tabId, threat, new URL(origin).hostname);
+  }
+
+  async function notifyThreat(tabId: number, origin: string) {
+    if (wasRecentlyNotified(origin) || notifyingOrigins.has(origin)) return;
+    notifyingOrigins.add(origin);
+    try {
+      await deliverThreatNotification(tabId, origin);
+    } finally {
+      notifyingOrigins.delete(origin);
+    }
+  }
+
+  async function deliverThreatNotification(tabId: number, origin: string) {
+    if (!(await isStillCurrent(tabId, origin))) return;
+
+    const [stored, hasPermission] = await Promise.all([
+      browser.storage.local.get([
+        BACKGROUND_ANALYSIS_ENABLED_KEY,
+        THREAT_NOTIFICATIONS_ENABLED_KEY,
+        INTERFACE_LANGUAGE_KEY,
+      ]),
+      browser.permissions.contains({ permissions: ['notifications'] }),
+    ]);
+
+    if (
+      !hasPermission ||
+      stored[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true ||
+      stored[THREAT_NOTIFICATIONS_ENABLED_KEY] !== true ||
+      !(await isStillCurrent(tabId, origin))
+    ) {
+      return;
+    }
+
+    const chosenLanguage = stored[INTERFACE_LANGUAGE_KEY];
+    const browserLanguage = browser.i18n.getUILanguage();
+    const language = typeof chosenLanguage === 'string' ? chosenLanguage : browserLanguage;
+    const messages = language.toLowerCase().startsWith('es') ? es.threatAlert : en.threatAlert;
+    const hostname = new URL(origin).hostname.slice(0, 60);
+
+    try {
+      await browser.notifications.create(`phishguard-threat-tab-${tabId}`, {
+        type: 'basic',
+        iconUrl: browser.runtime.getURL('/icons/128.png'),
+        title: messages.title,
+        message: messages.message.replace('{{hostname}}', hostname),
+      });
+      rememberNotification(origin);
+    } catch (error) {
+      console.warn('[PhishGuard] Could not display threat notification:', error);
+    }
+  }
+
+  // Never analyze pages unless background analysis was explicitly enabled.
+  async function analyzeActiveOrigin(rawUrl: string, tabId: number) {
     let origin: string;
     try {
       const url = new URL(rawUrl);
-      if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        await setTabBadge(tabId, false);
+        return;
+      }
       origin = url.origin;
     } catch {
+      await setTabBadge(tabId, false);
       return;
     }
 
@@ -56,18 +197,22 @@ export default defineBackground(() => {
       ]);
       if (stored[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true || !hasTabsPermission) return;
 
-      const expiry = checkedUntil.get(origin);
-      if ((expiry !== undefined && expiry > Date.now()) || inflight.has(origin)) return;
+      const cached = checkedOrigins.get(origin);
+      if (cached && cached.expiresAt > Date.now()) {
+        await updateCurrentTabBadge(tabId, origin, cached.threat);
+        if (cached.threat) await notifyThreat(tabId, origin);
+        return;
+      }
+      if (inflight.has(origin)) return;
 
       const controller = new AbortController();
       inflight.set(origin, controller);
 
       try {
-        // analyzeUrl() sends only `${origin}/`; never the path, query or fragment.
+        // The API client sends ONLY the URL origin, no path/query/fragment.
         const result = await analyzeUrl(origin, controller.signal);
         if (controller.signal.aborted) return;
 
-        // The user can disable background analysis or history while a request is running.
         const latest = await browser.storage.local.get([
           BACKGROUND_ANALYSIS_ENABLED_KEY,
           HISTORY_ENABLED_KEY,
@@ -77,18 +222,21 @@ export default defineBackground(() => {
           return;
         }
 
-        cache(origin, SUCCESS_TTL_MS);
+        const threat = result.prediction === 'potential_phishing';
+        rememberResult(origin, threat, SUCCESS_TTL_MS);
+        await updateCurrentTabBadge(tabId, origin, threat);
+        if (threat) await notifyThreat(tabId, origin);
+
         console.info('[PhishGuard] Background analysis completed:', origin, result.prediction);
 
-        // History is a SEPARATE opt-in and remains off by default.
-        if (latest[HISTORY_ENABLED_KEY] !== true) return;
-
-        const existing = parseHistoryEntries(latest[HISTORY_ENTRIES_KEY]);
-        const updated = [toHistoryEntry(result), ...existing].slice(0, HISTORY_LIMIT);
-        await browser.storage.local.set({ [HISTORY_ENTRIES_KEY]: updated });
+        if (latest[HISTORY_ENABLED_KEY] === true) {
+          const entries = parseHistoryEntries(latest[HISTORY_ENTRIES_KEY]);
+          const updated = [toHistoryEntry(result), ...entries].slice(0, HISTORY_LIMIT);
+          await browser.storage.local.set({ [HISTORY_ENTRIES_KEY]: updated });
+        }
       } catch (error) {
         if (controller.signal.aborted) return;
-        cache(origin, ERROR_TTL_MS);
+        rememberResult(origin, false, ERROR_TTL_MS);
         console.warn('[PhishGuard] Background analysis failed:', error);
       } finally {
         if (inflight.get(origin) === controller) inflight.delete(origin);
@@ -98,44 +246,82 @@ export default defineBackground(() => {
     }
   }
 
-  // Registered synchronously, as required for Chrome MV3 background workers.
-  // Only active tabs are considered: we don't crawl or scan all open tabs.
-  browser.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
-    if (!tab.active || tab.incognito) return;
+  // Event listeners must be registered synchronously for Chrome MV3.
+  browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    if (tab.incognito) return;
+
     if (changeInfo.url) {
-      void analyzeActiveOrigin(changeInfo.url);
-    } else if (changeInfo.status === 'complete' && tab.url) {
-      void analyzeActiveOrigin(tab.url);
+      void setTabBadge(tabId, false);
+      if (tab.active) void analyzeActiveOrigin(changeInfo.url, tabId);
+    } else if (changeInfo.status === 'complete' && tab.active && tab.url) {
+      void analyzeActiveOrigin(tab.url, tabId);
     }
   });
 
   browser.tabs.onActivated.addListener(({ tabId }) => {
     void (async () => {
       try {
-        // The URL is only accessible after the optional tabs permission is granted.
-        const [stored, allowed] = await Promise.all([
+        const [stored, permitted] = await Promise.all([
           browser.storage.local.get(BACKGROUND_ANALYSIS_ENABLED_KEY),
           browser.permissions.contains({ permissions: ['tabs'] }),
         ]);
-        if (stored[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true || !allowed) return;
+        if (stored[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true || !permitted) return;
         const tab = await browser.tabs.get(tabId);
-        if (tab.url && !tab.incognito) await analyzeActiveOrigin(tab.url);
+        if (tab.url && !tab.incognito) await analyzeActiveOrigin(tab.url, tabId);
       } catch (error) {
-        console.warn('[PhishGuard] Cannot inspect active tab:', error);
+        console.debug('[PhishGuard] Could not inspect active tab:', error);
       }
     })();
   });
 
-  browser.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local') return;
-    const preference = changes[BACKGROUND_ANALYSIS_ENABLED_KEY];
-    if (preference && preference.newValue !== true) stopBackgroundAnalysis();
+  browser.tabs.onRemoved.addListener((tabId) => {
+    badgeTabIds.delete(tabId);
   });
 
-  // If the user revokes the optional permission in the browser, disable the feature.
+  browser.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    const backgroundChanged = changes[BACKGROUND_ANALYSIS_ENABLED_KEY];
+    if (backgroundChanged) {
+      if (backgroundChanged.newValue !== true) {
+        stopBackgroundAnalysis();
+      } else {
+        // Analyze the current active tab after the user enables monitoring.
+        void browser.tabs
+          .query({ active: true, currentWindow: true })
+          .then((tabs) => {
+            const tab = tabs[0];
+            if (tab?.id !== undefined && tab.url && !tab.incognito) {
+              void analyzeActiveOrigin(tab.url, tab.id);
+            }
+          })
+          .catch((error: unknown) => console.debug('[PhishGuard] Could not read tab:', error));
+      }
+    }
+    const notificationChange = changes[THREAT_NOTIFICATIONS_ENABLED_KEY];
+    if (notificationChange?.newValue === false) {
+      notifiedOrigins.clear();
+    } else if (notificationChange?.newValue === true) {
+      // A suspicious classification might already be in the in-memory cache.
+      void browser.tabs
+        .query({ active: true, currentWindow: true })
+        .then((tabs) => {
+          const tab = tabs[0];
+          if (tab?.id !== undefined && tab.url && !tab.incognito) {
+            void analyzeActiveOrigin(tab.url, tab.id);
+          }
+        })
+        .catch((error: unknown) => console.debug('[PhishGuard] Could not read tab:', error));
+    }
+  });
+
   browser.permissions.onRemoved.addListener(({ permissions }) => {
-    if (!permissions?.includes('tabs')) return;
-    stopBackgroundAnalysis();
-    void browser.storage.local.set({ [BACKGROUND_ANALYSIS_ENABLED_KEY]: false });
+    if (permissions?.includes('tabs')) {
+      stopBackgroundAnalysis();
+      void browser.storage.local.set({ [BACKGROUND_ANALYSIS_ENABLED_KEY]: false });
+    }
+    if (permissions?.includes('notifications')) {
+      notifiedOrigins.clear();
+      void browser.storage.local.set({ [THREAT_NOTIFICATIONS_ENABLED_KEY]: false });
+    }
   });
 });

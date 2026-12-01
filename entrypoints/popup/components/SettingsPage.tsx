@@ -14,6 +14,7 @@ interface SettingsPageProps {
   preferences: AnalysisPreferencesState;
   onAutomaticAnalysisChange: (enabled: boolean) => Promise<void>;
   onBackgroundAnalysisChange: (enabled: boolean) => Promise<void>;
+  onThreatNotificationsChange: (enabled: boolean) => Promise<void>;
   history: AnalysisHistoryState;
   onHistoryChange: (enabled: boolean) => Promise<void>;
   onViewHistory: () => void;
@@ -27,6 +28,7 @@ export function SettingsPage({
   preferences,
   onAutomaticAnalysisChange,
   onBackgroundAnalysisChange,
+  onThreatNotificationsChange,
   history,
   onHistoryChange,
   onViewHistory,
@@ -105,6 +107,32 @@ export function SettingsPage({
           </div>
           <div className="settings-page__preference settings-page__preference--divider">
             <div className="settings-page__preference-copy">
+              <strong>{t('settings.preferences.threatNotificationsLabel')}</strong>
+              <p id="settings-threat-notifications-description">
+                {t('settings.preferences.threatNotificationsDescription')}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              className="settings-page__switch"
+              aria-label={t('settings.preferences.threatNotificationsLabel')}
+              aria-describedby="settings-threat-notifications-description"
+              aria-checked={preferences.threatNotificationsEnabled}
+              aria-busy={preferences.status === 'saving'}
+              disabled={
+                preferences.status !== 'ready' ||
+                (!preferences.backgroundAnalysisEnabled && !preferences.threatNotificationsEnabled)
+              }
+              onClick={() =>
+                void onThreatNotificationsChange(!preferences.threatNotificationsEnabled)
+              }
+            >
+              <span className="settings-page__switch-knob" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="settings-page__preference settings-page__preference--divider">
+            <div className="settings-page__preference-copy">
               <strong>{t('settings.history.label')}</strong>
               <p id="settings-history-description">{t('settings.history.description')}</p>
               <button type="button" className="settings-page__history-open" onClick={onViewHistory}>
@@ -130,6 +158,11 @@ export function SettingsPage({
         {preferences.permissionDenied && (
           <p className="settings-page__permission-note" role="alert">
             {t('settings.preferences.backgroundPermissionDenied')}
+          </p>
+        )}
+        {preferences.notificationsPermissionDenied && (
+          <p className="settings-page__permission-note" role="alert">
+            {t('settings.preferences.notificationsPermissionDenied')}
           </p>
         )}
         {history.error && (

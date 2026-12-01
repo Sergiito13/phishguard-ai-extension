@@ -4,20 +4,25 @@ import { browser } from 'wxt/browser';
 import {
   AUTO_ANALYZE_ON_OPEN_KEY,
   BACKGROUND_ANALYSIS_ENABLED_KEY,
+  THREAT_NOTIFICATIONS_ENABLED_KEY,
 } from '../../../lib/preferences/analysisPreferences';
 
 export interface AnalysisPreferencesState {
   status: 'loading' | 'ready' | 'saving' | 'error';
   autoAnalyzeOnOpen: boolean;
   backgroundAnalysisEnabled: boolean;
+  threatNotificationsEnabled: boolean;
   permissionDenied: boolean;
+  notificationsPermissionDenied: boolean;
 }
 
 const initialState: AnalysisPreferencesState = {
   status: 'loading',
   autoAnalyzeOnOpen: false,
   backgroundAnalysisEnabled: false,
+  threatNotificationsEnabled: false,
   permissionDenied: false,
+  notificationsPermissionDenied: false,
 };
 
 export function useAnalysisPreferences() {
@@ -31,11 +36,21 @@ export function useAnalysisPreferences() {
         const stored = await browser.storage.local.get([
           AUTO_ANALYZE_ON_OPEN_KEY,
           BACKGROUND_ANALYSIS_ENABLED_KEY,
+          THREAT_NOTIFICATIONS_ENABLED_KEY,
         ]);
         const storedBackgroundEnabled = stored[BACKGROUND_ANALYSIS_ENABLED_KEY] === true;
         const permissionGranted = storedBackgroundEnabled
           ? await browser.permissions.contains({ permissions: ['tabs'] })
           : false;
+
+        const alertsStored = stored[THREAT_NOTIFICATIONS_ENABLED_KEY] === true;
+        const notificationsGranted = alertsStored
+          ? await browser.permissions.contains({ permissions: ['notifications'] })
+          : false;
+
+        if (alertsStored && !notificationsGranted) {
+          await browser.storage.local.set({ [THREAT_NOTIFICATIONS_ENABLED_KEY]: false });
+        }
 
         // Permission might have been revoked from the browser settings.
         if (storedBackgroundEnabled && !permissionGranted) {
@@ -47,7 +62,9 @@ export function useAnalysisPreferences() {
             status: 'ready',
             autoAnalyzeOnOpen: stored[AUTO_ANALYZE_ON_OPEN_KEY] === true,
             backgroundAnalysisEnabled: storedBackgroundEnabled && permissionGranted,
+            threatNotificationsEnabled: alertsStored && notificationsGranted,
             permissionDenied: false,
+            notificationsPermissionDenied: false,
           });
         }
       } catch (error) {
@@ -113,5 +130,48 @@ export function useAnalysisPreferences() {
     [state.status],
   );
 
-  return { state, setAutoAnalyzeOnOpen, setBackgroundAnalysisEnabled };
+  const setThreatNotificationsEnabled = useCallback(
+    async (enabled: boolean) => {
+      if (state.status !== 'ready') return;
+      setState((previous) => ({
+        ...previous,
+        status: 'saving',
+        notificationsPermissionDenied: false,
+      }));
+
+      try {
+        if (enabled) {
+          // Must be called directly from the user-click handler.
+          const granted = await browser.permissions.request({ permissions: ['notifications'] });
+          if (!granted) {
+            setState((previous) => ({
+              ...previous,
+              status: 'ready',
+              threatNotificationsEnabled: false,
+              notificationsPermissionDenied: true,
+            }));
+            return;
+          }
+        }
+        await browser.storage.local.set({ [THREAT_NOTIFICATIONS_ENABLED_KEY]: enabled });
+        setState((previous) => ({
+          ...previous,
+          status: 'ready',
+          threatNotificationsEnabled: enabled,
+          notificationsPermissionDenied: false,
+        }));
+      } catch (error) {
+        console.error('Unable to change PhishGuard threat notifications', error);
+        setState((previous) => ({ ...previous, status: 'error' }));
+      }
+    },
+    [state.status],
+  );
+
+  return {
+    state,
+    setAutoAnalyzeOnOpen,
+    setBackgroundAnalysisEnabled,
+    setThreatNotificationsEnabled,
+  };
 }
