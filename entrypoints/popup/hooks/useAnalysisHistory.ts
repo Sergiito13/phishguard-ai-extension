@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
 
 import {
   HISTORY_ENABLED_KEY,
   HISTORY_ENTRIES_KEY,
-  HISTORY_LIMIT,
   parseHistoryEntries,
   readHistoryData,
-  toHistoryEntry,
 } from '../../../lib/history/analysisHistory';
 import type { AnalysisHistoryEntry } from '../../../lib/history/analysisHistory';
 import type { AnalysisResponse } from '../../../types/analysis';
@@ -28,16 +26,22 @@ const initialState: AnalysisHistoryState = {
   error: false,
 };
 
+type HistoryMessage =
+  | { type: 'phishguard:history:record'; result: AnalysisResponse }
+  | { type: 'phishguard:history:enable'; enabled: boolean }
+  | { type: 'phishguard:history:remove'; id: string }
+  | { type: 'phishguard:history:clear' };
+
+async function sendHistoryRequest(message: HistoryMessage): Promise<void> {
+  // The background owns ALL history writes, avoiding competing read-modify-writes.
+  const response: unknown = await browser.runtime.sendMessage(message);
+  if (!response || typeof response !== 'object' || (response as { ok?: unknown }).ok !== true) {
+    throw new Error('Unable to update local analysis history');
+  }
+}
+
 export function useAnalysisHistory() {
   const [state, setState] = useState<AnalysisHistoryState>(initialState);
-  const queueRef = useRef<Promise<void>>(Promise.resolve());
-
-  // Serialize all writes to avoid losing an analysis during a delete/toggle.
-  const enqueue = useCallback((operation: () => Promise<void>) => {
-    const next = queueRef.current.then(operation);
-    queueRef.current = next.catch(() => undefined);
-    return next;
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,7 +52,6 @@ export function useAnalysisHistory() {
             ...previous,
             status: 'ready',
             enabled,
-            // Avoid overwriting an analysis recorded while the initial read was pending.
             entries: previous.entries.length ? previous.entries : entries,
           }));
         }
@@ -83,80 +86,56 @@ export function useAnalysisHistory() {
     return () => browser.storage.onChanged.removeListener(onChanged);
   }, []);
 
-  const recordAnalysis = useCallback(
-    async (result: AnalysisResponse) => {
-      try {
-        await enqueue(async () => {
-          // Check the persisted opt-in each time, so disabling always stops new saves.
-          const { enabled, entries } = await readHistoryData();
-          if (!enabled) return;
-          const item = toHistoryEntry(result);
-          const updated = [item, ...entries].slice(0, HISTORY_LIMIT);
-          await browser.storage.local.set({ [HISTORY_ENTRIES_KEY]: updated });
-          setState((previous) => ({ ...previous, entries: updated }));
-        });
-      } catch (error) {
-        console.error('Unable to save analysis to local history', error);
-        setState((previous) => ({ ...previous, error: true }));
-      }
-    },
-    [enqueue],
-  );
+  const recordAnalysis = useCallback(async (result: AnalysisResponse) => {
+    try {
+      await sendHistoryRequest({ type: 'phishguard:history:record', result });
+    } catch (error) {
+      console.error('Unable to save analysis to local history', error);
+      setState((previous) => ({ ...previous, error: true }));
+    }
+  }, []);
 
-  const setEnabled = useCallback(
-    async (enabled: boolean) => {
-      setState((previous) => ({ ...previous, busy: true, error: false }));
-      try {
-        await enqueue(async () => {
-          await browser.storage.local.set({ [HISTORY_ENABLED_KEY]: enabled });
-          setState((previous) => ({ ...previous, enabled }));
-        });
-      } catch (error) {
-        console.error('Unable to update history preference', error);
-        setState((previous) => ({ ...previous, error: true }));
-      } finally {
-        setState((previous) => ({ ...previous, busy: false }));
-      }
-    },
-    [enqueue],
-  );
+  const setEnabled = useCallback(async (enabled: boolean) => {
+    setState((previous) => ({ ...previous, busy: true, error: false }));
+    try {
+      await sendHistoryRequest({ type: 'phishguard:history:enable', enabled });
+      setState((previous) => ({ ...previous, enabled }));
+    } catch (error) {
+      console.error('Unable to update history preference', error);
+      setState((previous) => ({ ...previous, error: true }));
+    } finally {
+      setState((previous) => ({ ...previous, busy: false }));
+    }
+  }, []);
 
-  const removeEntry = useCallback(
-    async (id: string) => {
-      setState((previous) => ({ ...previous, busy: true, error: false }));
-      try {
-        await enqueue(async () => {
-          const stored = await browser.storage.local.get(HISTORY_ENTRIES_KEY);
-          const updated = parseHistoryEntries(stored[HISTORY_ENTRIES_KEY]).filter(
-            (entry) => entry.id !== id,
-          );
-          await browser.storage.local.set({ [HISTORY_ENTRIES_KEY]: updated });
-          setState((previous) => ({ ...previous, entries: updated }));
-        });
-      } catch (error) {
-        console.error('Unable to remove history entry', error);
-        setState((previous) => ({ ...previous, error: true }));
-      } finally {
-        setState((previous) => ({ ...previous, busy: false }));
-      }
-    },
-    [enqueue],
-  );
+  const removeEntry = useCallback(async (id: string) => {
+    setState((previous) => ({ ...previous, busy: true, error: false }));
+    try {
+      await sendHistoryRequest({ type: 'phishguard:history:remove', id });
+      setState((previous) => ({
+        ...previous,
+        entries: previous.entries.filter((entry) => entry.id !== id),
+      }));
+    } catch (error) {
+      console.error('Unable to remove history entry', error);
+      setState((previous) => ({ ...previous, error: true }));
+    } finally {
+      setState((previous) => ({ ...previous, busy: false }));
+    }
+  }, []);
 
   const clearHistory = useCallback(async () => {
     setState((previous) => ({ ...previous, busy: true, error: false }));
     try {
-      await enqueue(async () => {
-        await browser.storage.local.set({ [HISTORY_ENTRIES_KEY]: [] });
-        setState((previous) => ({ ...previous, entries: [] }));
-      });
+      await sendHistoryRequest({ type: 'phishguard:history:clear' });
+      setState((previous) => ({ ...previous, entries: [] }));
     } catch (error) {
       console.error('Unable to clear local history', error);
       setState((previous) => ({ ...previous, error: true }));
     } finally {
       setState((previous) => ({ ...previous, busy: false }));
     }
-  }, [enqueue]);
+  }, []);
 
   return { state, recordAnalysis, setEnabled, removeEntry, clearHistory };
 }

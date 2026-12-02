@@ -1,12 +1,14 @@
 import { browser } from 'wxt/browser';
 
 import { analyzeUrl } from '../lib/api/analysis';
+import type { AnalysisResponse } from '../types/analysis';
 import {
   HISTORY_ENABLED_KEY,
   HISTORY_ENTRIES_KEY,
   HISTORY_LIMIT,
   parseHistoryEntries,
   toHistoryEntry,
+  isRecentHistoryDuplicate,
 } from '../lib/history/analysisHistory';
 import {
   BACKGROUND_ANALYSIS_ENABLED_KEY,
@@ -53,6 +55,59 @@ export default defineBackground(() => {
   const badgeTabIds = new Set<number>();
   const inPageTabIds = new Set<number>();
   const dismissedOnTab = new Map<number, string>();
+
+  // Popup and background share ONE serialized writer for local history.
+  // Without this queue, concurrent read-modify-write cycles can race.
+  let historyQueue: Promise<void> = Promise.resolve();
+
+  function queueHistoryMutation(operation: () => Promise<void>): Promise<void> {
+    const next = historyQueue.then(operation);
+    historyQueue = next.catch((error: unknown) => {
+      console.error('[PhishGuard] History mutation failed:', error);
+    });
+    return next;
+  }
+
+  async function recordLocalHistory(result: AnalysisResponse): Promise<void> {
+    const stored = await browser.storage.local.get([HISTORY_ENABLED_KEY, HISTORY_ENTRIES_KEY]);
+    // Do not store anything if the user did not explicitly enable local history.
+    if (stored[HISTORY_ENABLED_KEY] !== true) return;
+
+    const entries = parseHistoryEntries(stored[HISTORY_ENTRIES_KEY]);
+    const candidate = toHistoryEntry(result);
+    if (entries.some((entry) => isRecentHistoryDuplicate(candidate, entry))) {
+      // Also compact any duplicates saved before this update.
+      if (
+        Array.isArray(stored[HISTORY_ENTRIES_KEY]) &&
+        stored[HISTORY_ENTRIES_KEY].length !== entries.length
+      ) {
+        await browser.storage.local.set({ [HISTORY_ENTRIES_KEY]: entries });
+      }
+      return;
+    }
+
+    await browser.storage.local.set({
+      [HISTORY_ENTRIES_KEY]: [candidate, ...entries].slice(0, HISTORY_LIMIT),
+    });
+  }
+
+  async function removeLocalHistoryEntry(id: string): Promise<void> {
+    const stored = await browser.storage.local.get(HISTORY_ENTRIES_KEY);
+    const entries = parseHistoryEntries(stored[HISTORY_ENTRIES_KEY]);
+    await browser.storage.local.set({
+      [HISTORY_ENTRIES_KEY]: entries.filter((entry) => entry.id !== id),
+    });
+  }
+
+  function replyToHistoryMutation(operation: () => Promise<void>) {
+    return queueHistoryMutation(operation).then(
+      () => ({ ok: true }),
+      (error: unknown) => {
+        console.error('[PhishGuard] History request failed:', error);
+        return { ok: false };
+      },
+    );
+  }
 
   function rememberResult(
     origin: string,
@@ -320,11 +375,7 @@ export default defineBackground(() => {
         const result = await analyzeUrl(origin, controller.signal);
         if (controller.signal.aborted) return;
 
-        const latest = await browser.storage.local.get([
-          BACKGROUND_ANALYSIS_ENABLED_KEY,
-          HISTORY_ENABLED_KEY,
-          HISTORY_ENTRIES_KEY,
-        ]);
+        const latest = await browser.storage.local.get(BACKGROUND_ANALYSIS_ENABLED_KEY);
         if (controller.signal.aborted || latest[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true) {
           return;
         }
@@ -351,11 +402,7 @@ export default defineBackground(() => {
 
         console.info('[PhishGuard] Background analysis completed:', origin, result.prediction);
 
-        if (latest[HISTORY_ENABLED_KEY] === true) {
-          const entries = parseHistoryEntries(latest[HISTORY_ENTRIES_KEY]);
-          const updated = [toHistoryEntry(result), ...entries].slice(0, HISTORY_LIMIT);
-          await browser.storage.local.set({ [HISTORY_ENTRIES_KEY]: updated });
-        }
+        await queueHistoryMutation(() => recordLocalHistory(result));
       } catch (error) {
         if (controller.signal.aborted) return;
         rememberResult(origin, false, ERROR_TTL_MS);
@@ -411,9 +458,60 @@ export default defineBackground(() => {
     dismissedOnTab.delete(tabId);
   });
 
-  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+  browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     if (!message || typeof message !== 'object') return;
-    const data = message as { type?: string; origin?: unknown };
+    const data = message as {
+      type?: string;
+      origin?: unknown;
+      result?: AnalysisResponse;
+      enabled?: unknown;
+      id?: unknown;
+    };
+
+    // Only the extension popup may request history writes, never content scripts.
+    if (data.type?.startsWith('phishguard:history:')) {
+      if (sender.tab !== undefined) {
+        sendResponse({ ok: false });
+        return false;
+      }
+
+      let mutation: (() => Promise<void>) | undefined;
+      switch (data.type) {
+        case 'phishguard:history:record': {
+          const result = data.result;
+          if (result && typeof result === 'object') {
+            mutation = () => recordLocalHistory(result);
+          }
+          break;
+        }
+        case 'phishguard:history:enable':
+          if (typeof data.enabled === 'boolean') {
+            mutation = () => browser.storage.local.set({ [HISTORY_ENABLED_KEY]: data.enabled });
+          }
+          break;
+        case 'phishguard:history:remove': {
+          const id = data.id;
+          if (typeof id === 'string') {
+            mutation = () => removeLocalHistoryEntry(id);
+          }
+          break;
+        }
+        case 'phishguard:history:clear':
+          mutation = () => browser.storage.local.set({ [HISTORY_ENTRIES_KEY]: [] });
+          break;
+      }
+      if (!mutation) {
+        sendResponse({ ok: false });
+        return false;
+      }
+
+      // WXT's browser API uses native Chrome APIs (no Promise-based message
+      // polyfill). Returning true keeps the response channel open in Chrome MV3
+      // and Firefox MV2 until sendResponse is called.
+      void replyToHistoryMutation(mutation).then(sendResponse);
+      return true;
+    }
+
     if (data.type !== 'phishguard:warning-dismiss') return;
     if (sender.tab?.id === undefined || typeof data.origin !== 'string') return;
     const tabId = sender.tab.id;

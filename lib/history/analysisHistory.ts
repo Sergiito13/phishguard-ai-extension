@@ -5,6 +5,10 @@ export const HISTORY_ENABLED_KEY = 'phishguard:saveAnalysisHistory';
 export const HISTORY_ENTRIES_KEY = 'phishguard:analysisHistory';
 export const HISTORY_LIMIT = 50;
 
+// Automatic scanning and popup scanning can complete within seconds of each other.
+// A repeat for the same origin, classification, and model is one history event.
+export const HISTORY_DEDUP_WINDOW_MS = 5 * 60 * 1000;
+
 export interface AnalysisHistoryEntry {
   id: string;
   origin: string;
@@ -45,8 +49,29 @@ function isHistoryEntry(value: unknown): value is AnalysisHistoryEntry {
   }
 }
 
+export function isRecentHistoryDuplicate(
+  candidate: AnalysisHistoryEntry,
+  existing: AnalysisHistoryEntry,
+): boolean {
+  return (
+    candidate.origin === existing.origin &&
+    candidate.prediction === existing.prediction &&
+    candidate.modelVersion === existing.modelVersion &&
+    Math.abs(candidate.checkedAt - existing.checkedAt) < HISTORY_DEDUP_WINDOW_MS
+  );
+}
+
 export function parseHistoryEntries(value: unknown): AnalysisHistoryEntry[] {
-  return Array.isArray(value) ? value.filter(isHistoryEntry).slice(0, HISTORY_LIMIT) : [];
+  if (!Array.isArray(value)) return [];
+  // Keep the most recent record, including for duplicates saved by older versions.
+  const valid = value.filter(isHistoryEntry).sort((a, b) => b.checkedAt - a.checkedAt);
+  const unique: AnalysisHistoryEntry[] = [];
+  for (const entry of valid) {
+    if (unique.some((previous) => isRecentHistoryDuplicate(entry, previous))) continue;
+    unique.push(entry);
+    if (unique.length >= HISTORY_LIMIT) break;
+  }
+  return unique;
 }
 
 export function toHistoryEntry(result: AnalysisResponse): AnalysisHistoryEntry {
@@ -54,6 +79,14 @@ export function toHistoryEntry(result: AnalysisResponse): AnalysisHistoryEntry {
   const url = new URL(result.url);
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
     throw new Error('Unsupported result URL for local history');
+  }
+  if (
+    (result.prediction !== 'not_flagged' && result.prediction !== 'potential_phishing') ||
+    !Number.isFinite(result.phishing_score) ||
+    result.phishing_score < 0 ||
+    result.phishing_score > 1
+  ) {
+    throw new Error('Invalid analysis result for local history');
   }
   return {
     id: crypto.randomUUID(),
