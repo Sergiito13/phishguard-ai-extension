@@ -20,8 +20,11 @@ export default defineConfig({
     permissions: ['activeTab', 'storage'],
 
     // Requested only if the user enables background browsing analysis.
-    optional_permissions: ['tabs', 'notifications'],
+    optional_permissions: ['tabs', 'notifications', 'scripting'],
 
     host_permissions: ['http://127.0.0.1:8000/*'],
+
+    // Requested only if the user activates warnings inside web pages.
+    optional_host_permissions: ['http://*/*', 'https://*/*'],
   },
 });

@@ -118,7 +118,11 @@
       "backgroundPermissionDenied": "Tab access was not granted. Background analysis remains disabled.",
       "threatNotificationsLabel": "Potential phishing notifications",
       "threatNotificationsDescription": "Show a system alert if background analysis flags a website as potential phishing. Requires permission.",
-      "notificationsPermissionDenied": "Notification permission was not granted."
+      "notificationsPermissionDenied": "Notification permission was not granted.",
+      "inPageLabel": "Warnings inside web pages",
+      "inPageDescription": "Display a visible warning on sites flagged as potential phishing. Requires permission to show warnings on websites.",
+      "inPageRequiresBackground": "Only works when background browsing analysis is enabled.",
+      "inPagePermissionDenied": "Permission to display warnings on websites was denied. Analysis and system notifications will continue to work."
     },
     "api": {
       "title": "Analysis engine",
@@ -134,7 +138,7 @@
     "privacy": {
       "title": "Privacy and security",
       "manualTitle": "You control the analysis",
-      "description": "Analysis can start manually, when the popup opens, or while browsing if you enable each option. Only the origin (scheme, hostname and port) is sent to the server. Paths, parameters and page content are never sent. History is saved only with your consent.",
+      "description": "Analysis starts manually, when opening the extension or, if enabled, while browsing. Only the URL origin (scheme, hostname and port) is sent. In-page warnings require additional permission and do not read passwords or page content.",
       "disclaimer": "Experimental model: results do not guarantee that a site is safe.",
       "shortDescription": "Only the URL origin is sent; view details."
     },
@@ -174,5 +178,22 @@
   "threatAlert": {
     "title": "⚠ Potential phishing detected",
     "message": "PhishGuard AI flagged {{hostname}} as potential phishing. The model is experimental. Avoid entering sensitive information."
+  },
+  "inPageAlert": {
+    "eyebrow": "PHISHGUARD AI ALERT",
+    "title": "Potential phishing detected",
+    "description": "The experimental model found patterns consistent with phishing on this domain.",
+    "advice": "Avoid entering passwords, banking details or personal information until you verify this website.",
+    "experimental": "Experimental classification · This does not confirm the site is malicious.",
+    "showDetails": "View details",
+    "hideDetails": "Hide details",
+    "dismiss": "Dismiss warning",
+    "score": "Model score",
+    "model": "Model",
+    "threshold": "Threshold",
+    "calibration": "Calibration",
+    "calibrated": "Calibrated",
+    "uncalibrated": "Uncalibrated",
+    "disclaimer": "This score is not a phishing probability."
   }
 }

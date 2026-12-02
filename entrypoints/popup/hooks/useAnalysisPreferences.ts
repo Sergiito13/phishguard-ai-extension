@@ -5,6 +5,7 @@ import {
   AUTO_ANALYZE_ON_OPEN_KEY,
   BACKGROUND_ANALYSIS_ENABLED_KEY,
   THREAT_NOTIFICATIONS_ENABLED_KEY,
+  IN_PAGE_WARNINGS_ENABLED_KEY,
 } from '../../../lib/preferences/analysisPreferences';
 
 export interface AnalysisPreferencesState {
@@ -12,8 +13,10 @@ export interface AnalysisPreferencesState {
   autoAnalyzeOnOpen: boolean;
   backgroundAnalysisEnabled: boolean;
   threatNotificationsEnabled: boolean;
+  inPageWarningsEnabled: boolean;
   permissionDenied: boolean;
   notificationsPermissionDenied: boolean;
+  inPagePermissionDenied: boolean;
 }
 
 const initialState: AnalysisPreferencesState = {
@@ -21,8 +24,10 @@ const initialState: AnalysisPreferencesState = {
   autoAnalyzeOnOpen: false,
   backgroundAnalysisEnabled: false,
   threatNotificationsEnabled: false,
+  inPageWarningsEnabled: false,
   permissionDenied: false,
   notificationsPermissionDenied: false,
+  inPagePermissionDenied: false,
 };
 
 export function useAnalysisPreferences() {
@@ -37,6 +42,8 @@ export function useAnalysisPreferences() {
           AUTO_ANALYZE_ON_OPEN_KEY,
           BACKGROUND_ANALYSIS_ENABLED_KEY,
           THREAT_NOTIFICATIONS_ENABLED_KEY,
+          IN_PAGE_WARNINGS_ENABLED_KEY,
+          IN_PAGE_WARNINGS_ENABLED_KEY,
         ]);
         const storedBackgroundEnabled = stored[BACKGROUND_ANALYSIS_ENABLED_KEY] === true;
         const permissionGranted = storedBackgroundEnabled
@@ -47,6 +54,18 @@ export function useAnalysisPreferences() {
         const notificationsGranted = alertsStored
           ? await browser.permissions.contains({ permissions: ['notifications'] })
           : false;
+
+        const inPageStored = stored[IN_PAGE_WARNINGS_ENABLED_KEY] === true;
+        const inPageGranted = inPageStored
+          ? await browser.permissions.contains({
+              permissions: ['scripting'],
+              origins: ['http://*/*', 'https://*/*'],
+            })
+          : false;
+
+        if (inPageStored && !inPageGranted) {
+          await browser.storage.local.set({ [IN_PAGE_WARNINGS_ENABLED_KEY]: false });
+        }
 
         if (alertsStored && !notificationsGranted) {
           await browser.storage.local.set({ [THREAT_NOTIFICATIONS_ENABLED_KEY]: false });
@@ -63,8 +82,10 @@ export function useAnalysisPreferences() {
             autoAnalyzeOnOpen: stored[AUTO_ANALYZE_ON_OPEN_KEY] === true,
             backgroundAnalysisEnabled: storedBackgroundEnabled && permissionGranted,
             threatNotificationsEnabled: alertsStored && notificationsGranted,
+            inPageWarningsEnabled: inPageStored && inPageGranted,
             permissionDenied: false,
             notificationsPermissionDenied: false,
+            inPagePermissionDenied: false,
           });
         }
       } catch (error) {
@@ -168,10 +189,52 @@ export function useAnalysisPreferences() {
     [state.status],
   );
 
+  const setInPageWarningsEnabled = useCallback(
+    async (enabled: boolean) => {
+      if (state.status !== 'ready') return;
+      setState((previous) => ({
+        ...previous,
+        status: 'saving',
+        inPagePermissionDenied: false,
+      }));
+      try {
+        if (enabled) {
+          // Must be requested directly from the user's click: wide host access is optional.
+          const granted = await browser.permissions.request({
+            permissions: ['scripting'],
+            origins: ['http://*/*', 'https://*/*'],
+          });
+          if (!granted) {
+            setState((previous) => ({
+              ...previous,
+              status: 'ready',
+              inPageWarningsEnabled: false,
+              inPagePermissionDenied: true,
+            }));
+            return;
+          }
+        }
+
+        await browser.storage.local.set({ [IN_PAGE_WARNINGS_ENABLED_KEY]: enabled });
+        setState((previous) => ({
+          ...previous,
+          status: 'ready',
+          inPageWarningsEnabled: enabled,
+          inPagePermissionDenied: false,
+        }));
+      } catch (error) {
+        console.error('Unable to update PhishGuard in-page warnings preference', error);
+        setState((previous) => ({ ...previous, status: 'error' }));
+      }
+    },
+    [state.status],
+  );
+
   return {
     state,
     setAutoAnalyzeOnOpen,
     setBackgroundAnalysisEnabled,
     setThreatNotificationsEnabled,
+    setInPageWarningsEnabled,
   };
 }

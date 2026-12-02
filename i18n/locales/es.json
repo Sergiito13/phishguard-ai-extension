@@ -118,7 +118,11 @@
       "backgroundPermissionDenied": "No se concedió el permiso de pestañas. El análisis en segundo plano sigue desactivado.",
       "threatNotificationsLabel": "Notificaciones de posible phishing",
       "threatNotificationsDescription": "Muestra un aviso del sistema si el análisis durante la navegación detecta un posible phishing. Requiere permiso.",
-      "notificationsPermissionDenied": "No se ha concedido el permiso para mostrar notificaciones."
+      "notificationsPermissionDenied": "No se ha concedido el permiso para mostrar notificaciones.",
+      "inPageLabel": "Avisos dentro de las páginas",
+      "inPageDescription": "Muestra una advertencia visible en sitios marcados como posible phishing. Requiere permiso para mostrar avisos en páginas web.",
+      "inPageRequiresBackground": "Solo funciona cuando está activado el análisis durante la navegación.",
+      "inPagePermissionDenied": "No se concedió el permiso para mostrar avisos en páginas web. El análisis y las notificaciones siguen funcionando."
     },
     "api": {
       "title": "Motor de análisis",
@@ -134,7 +138,7 @@
     "privacy": {
       "title": "Privacidad y seguridad",
       "manualTitle": "Control de tus análisis",
-      "description": "El análisis puede iniciarse manualmente, al abrir el popup o al navegar si activas cada opción. Solo se envía al servidor el origen (protocolo, dominio y puerto). Nunca enviamos rutas, parámetros ni contenido de la página. El historial solo se guarda si lo autorizas.",
+      "description": "El análisis se inicia manualmente, al abrir la extensión o, si lo activas, durante la navegación. Solo se envía el origen de la URL (protocolo, dominio y puerto). Los avisos dentro de las páginas requieren permiso adicional y no leen contraseñas ni el contenido de la web.",
       "disclaimer": "Modelo experimental: el resultado no garantiza que una web sea segura.",
       "shortDescription": "Solo se envía el origen de la URL; ver detalles."
     },
@@ -174,5 +178,22 @@
   "threatAlert": {
     "title": "⚠ Posible phishing detectado",
     "message": "PhishGuard AI ha marcado {{hostname}} como posible phishing. El modelo es experimental. Evita introducir datos sensibles."
+  },
+  "inPageAlert": {
+    "eyebrow": "ALERTA DE PHISHGUARD AI",
+    "title": "Posible phishing detectado",
+    "description": "El modelo experimental ha identificado señales compatibles con phishing en este dominio.",
+    "advice": "Evita introducir contraseñas, datos bancarios o información personal hasta verificar el sitio.",
+    "experimental": "Clasificación experimental · No confirma que la página sea maliciosa.",
+    "showDetails": "Ver detalles",
+    "hideDetails": "Ocultar detalles",
+    "dismiss": "Descartar aviso",
+    "score": "Puntuación del modelo",
+    "model": "Modelo",
+    "threshold": "Umbral",
+    "calibration": "Calibración",
+    "calibrated": "Calibrado",
+    "uncalibrated": "No calibrado",
+    "disclaimer": "La puntuación no es una probabilidad de phishing."
   }
 }

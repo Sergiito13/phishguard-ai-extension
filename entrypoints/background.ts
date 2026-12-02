@@ -12,6 +12,7 @@ import {
   BACKGROUND_ANALYSIS_ENABLED_KEY,
   THREAT_NOTIFICATIONS_ENABLED_KEY,
   INTERFACE_LANGUAGE_KEY,
+  IN_PAGE_WARNINGS_ENABLED_KEY,
 } from '../lib/preferences/analysisPreferences';
 import es from '../i18n/locales/es.json';
 import en from '../i18n/locales/en.json';
@@ -32,6 +33,10 @@ function getBadgeAction(): BadgeAction | undefined {
 interface CachedClassification {
   expiresAt: number;
   threat: boolean;
+  score?: number;
+  threshold?: number;
+  modelVersion?: string;
+  calibrated?: boolean;
 }
 
 // In-memory only; MV3 may clear these when the service worker sleeps.
@@ -46,10 +51,24 @@ export default defineBackground(() => {
   const notifyingOrigins = new Set<string>();
   const inflight = new Map<string, AbortController>();
   const badgeTabIds = new Set<number>();
+  const inPageTabIds = new Set<number>();
+  const dismissedOnTab = new Map<number, string>();
 
-  function rememberResult(origin: string, threat: boolean, milliseconds: number) {
+  function rememberResult(
+    origin: string,
+    threat: boolean,
+    milliseconds: number,
+    details?: { score: number; threshold: number; modelVersion: string; calibrated: boolean },
+  ) {
     checkedOrigins.delete(origin);
-    checkedOrigins.set(origin, { threat, expiresAt: Date.now() + milliseconds });
+    checkedOrigins.set(origin, {
+      threat,
+      expiresAt: Date.now() + milliseconds,
+      score: details?.score,
+      threshold: details?.threshold,
+      modelVersion: details?.modelVersion,
+      calibrated: details?.calibrated,
+    });
     while (checkedOrigins.size > MAX_CACHED_ORIGINS) {
       const oldest = checkedOrigins.keys().next().value;
       if (oldest === undefined) break;
@@ -101,12 +120,95 @@ export default defineBackground(() => {
     await Promise.all(tabIds.map((tabId) => setTabBadge(tabId, false)));
   }
 
+  async function hideWarning(tabId: number) {
+    inPageTabIds.delete(tabId);
+    try {
+      await browser.tabs.sendMessage(tabId, { type: 'phishguard:warning-hide' });
+    } catch {
+      // The script may be absent, or the tab may have navigated away.
+    }
+  }
+
+  function hideAllWarnings() {
+    const tabIds = [...inPageTabIds];
+    inPageTabIds.clear();
+    void Promise.all(tabIds.map((id) => hideWarning(id)));
+  }
+
+  function currentWarningMessages() {
+    return browser.storage.local.get(INTERFACE_LANGUAGE_KEY).then((stored) => {
+      const preferred = stored[INTERFACE_LANGUAGE_KEY];
+      const code = typeof preferred === 'string' ? preferred : browser.i18n.getUILanguage();
+      return code.toLowerCase().startsWith('es') ? es.inPageAlert : en.inPageAlert;
+    });
+  }
+
+  async function showInPageWarning(tabId: number, origin: string, cached: CachedClassification) {
+    if (!cached.threat || dismissedOnTab.get(tabId) === origin) return;
+    if (!(await isStillCurrent(tabId, origin))) return;
+
+    const [stored, granted] = await Promise.all([
+      browser.storage.local.get([BACKGROUND_ANALYSIS_ENABLED_KEY, IN_PAGE_WARNINGS_ENABLED_KEY]),
+      browser.permissions.contains({
+        permissions: ['scripting'],
+        origins: ['http://*/*', 'https://*/*'],
+      }),
+    ]);
+    if (
+      !granted ||
+      stored[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true ||
+      stored[IN_PAGE_WARNINGS_ENABLED_KEY] !== true ||
+      !(await isStillCurrent(tabId, origin))
+    )
+      return;
+
+    // Script is built by WXT but not registered globally. Only flagged tabs receive it.
+    try {
+      await browser.scripting.executeScript({
+        target: { tabId, allFrames: false },
+        files: ['/content-scripts/phishguard-warning.js'],
+      });
+      if (!(await isStillCurrent(tabId, origin))) return;
+      const texts = await currentWarningMessages();
+      if (dismissedOnTab.get(tabId) === origin) return;
+      // Recheck opt-in so a rapid switch-off cannot result in a new warning.
+      const latest = await browser.storage.local.get([
+        BACKGROUND_ANALYSIS_ENABLED_KEY,
+        IN_PAGE_WARNINGS_ENABLED_KEY,
+      ]);
+      if (
+        latest[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true ||
+        latest[IN_PAGE_WARNINGS_ENABLED_KEY] !== true
+      )
+        return;
+
+      await browser.tabs.sendMessage(tabId, {
+        type: 'phishguard:warning-show',
+        payload: {
+          origin,
+          hostname: new URL(origin).hostname,
+          score: cached.score ?? null,
+          threshold: cached.threshold ?? null,
+          modelVersion: cached.modelVersion ?? null,
+          calibrated: cached.calibrated ?? false,
+          texts,
+          language: browser.i18n.getUILanguage(),
+        },
+      });
+      inPageTabIds.add(tabId);
+    } catch (error) {
+      // E.g. DNS error pages, browser internal pages, sites where injection is blocked.
+      console.debug('[PhishGuard] In-page warning not available:', error);
+    }
+  }
+
   function stopBackgroundAnalysis() {
     for (const controller of inflight.values()) controller.abort();
     inflight.clear();
     checkedOrigins.clear();
     notifiedOrigins.clear();
     void clearAllBadges();
+    hideAllWarnings();
   }
 
   async function isStillCurrent(tabId: number, origin: string) {
@@ -200,7 +302,12 @@ export default defineBackground(() => {
       const cached = checkedOrigins.get(origin);
       if (cached && cached.expiresAt > Date.now()) {
         await updateCurrentTabBadge(tabId, origin, cached.threat);
-        if (cached.threat) await notifyThreat(tabId, origin);
+        if (cached.threat) {
+          await notifyThreat(tabId, origin);
+          await showInPageWarning(tabId, origin, cached);
+        } else {
+          await hideWarning(tabId);
+        }
         return;
       }
       if (inflight.has(origin)) return;
@@ -223,9 +330,24 @@ export default defineBackground(() => {
         }
 
         const threat = result.prediction === 'potential_phishing';
-        rememberResult(origin, threat, SUCCESS_TTL_MS);
+        const classification = {
+          score: result.phishing_score,
+          threshold: result.threshold,
+          modelVersion: result.model_version,
+          calibrated: result.calibrated,
+        };
+        rememberResult(origin, threat, SUCCESS_TTL_MS, classification);
         await updateCurrentTabBadge(tabId, origin, threat);
-        if (threat) await notifyThreat(tabId, origin);
+        if (threat) {
+          await notifyThreat(tabId, origin);
+          await showInPageWarning(tabId, origin, {
+            threat,
+            expiresAt: Date.now() + SUCCESS_TTL_MS,
+            ...classification,
+          });
+        } else {
+          await hideWarning(tabId);
+        }
 
         console.info('[PhishGuard] Background analysis completed:', origin, result.prediction);
 
@@ -251,6 +373,15 @@ export default defineBackground(() => {
     if (tab.incognito) return;
 
     if (changeInfo.url) {
+      const originalOrigin = dismissedOnTab.get(tabId);
+      if (originalOrigin) {
+        try {
+          if (new URL(changeInfo.url).origin !== originalOrigin) dismissedOnTab.delete(tabId);
+        } catch {
+          dismissedOnTab.delete(tabId);
+        }
+      }
+      void hideWarning(tabId);
       void setTabBadge(tabId, false);
       if (tab.active) void analyzeActiveOrigin(changeInfo.url, tabId);
     } else if (changeInfo.status === 'complete' && tab.active && tab.url) {
@@ -276,6 +407,26 @@ export default defineBackground(() => {
 
   browser.tabs.onRemoved.addListener((tabId) => {
     badgeTabIds.delete(tabId);
+    inPageTabIds.delete(tabId);
+    dismissedOnTab.delete(tabId);
+  });
+
+  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+    if (!message || typeof message !== 'object') return;
+    const data = message as { type?: string; origin?: unknown };
+    if (data.type !== 'phishguard:warning-dismiss') return;
+    if (sender.tab?.id === undefined || typeof data.origin !== 'string') return;
+    const tabId = sender.tab.id;
+    // Do not accept dismissal requests for another origin or another tab.
+    if (sender.tab.url) {
+      try {
+        if (new URL(sender.tab.url).origin !== data.origin) return;
+      } catch {
+        return;
+      }
+    }
+    dismissedOnTab.set(tabId, data.origin);
+    void hideWarning(tabId);
   });
 
   browser.storage.onChanged.addListener((changes, area) => {
@@ -297,6 +448,23 @@ export default defineBackground(() => {
           .catch((error: unknown) => console.debug('[PhishGuard] Could not read tab:', error));
       }
     }
+    const inPageChange = changes[IN_PAGE_WARNINGS_ENABLED_KEY];
+    if (inPageChange) {
+      if (inPageChange.newValue !== true) {
+        hideAllWarnings();
+      } else {
+        // If the current domain is already cached, show its warning immediately.
+        void browser.tabs
+          .query({ active: true, currentWindow: true })
+          .then((tabs) => {
+            const tab = tabs[0];
+            if (tab?.id !== undefined && tab.url && !tab.incognito) {
+              void analyzeActiveOrigin(tab.url, tab.id);
+            }
+          })
+          .catch(() => undefined);
+      }
+    }
     const notificationChange = changes[THREAT_NOTIFICATIONS_ENABLED_KEY];
     if (notificationChange?.newValue === false) {
       notifiedOrigins.clear();
@@ -314,10 +482,18 @@ export default defineBackground(() => {
     }
   });
 
-  browser.permissions.onRemoved.addListener(({ permissions }) => {
+  browser.permissions.onRemoved.addListener(({ permissions, origins }) => {
+    if (origins?.some((pattern) => pattern === 'http://*/*' || pattern === 'https://*/*')) {
+      hideAllWarnings();
+      void browser.storage.local.set({ [IN_PAGE_WARNINGS_ENABLED_KEY]: false });
+    }
     if (permissions?.includes('tabs')) {
       stopBackgroundAnalysis();
       void browser.storage.local.set({ [BACKGROUND_ANALYSIS_ENABLED_KEY]: false });
+    }
+    if (permissions?.includes('scripting')) {
+      hideAllWarnings();
+      void browser.storage.local.set({ [IN_PAGE_WARNINGS_ENABLED_KEY]: false });
     }
     if (permissions?.includes('notifications')) {
       notifiedOrigins.clear();

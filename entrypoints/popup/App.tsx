@@ -32,6 +32,7 @@ function App() {
     setAutoAnalyzeOnOpen,
     setBackgroundAnalysisEnabled,
     setThreatNotificationsEnabled,
+    setInPageWarningsEnabled,
   } = useAnalysisPreferences();
   const {
     state: history,
@@ -153,6 +154,7 @@ function App() {
             onAutomaticAnalysisChange={setAutoAnalyzeOnOpen}
             onBackgroundAnalysisChange={setBackgroundAnalysisEnabled}
             onThreatNotificationsChange={setThreatNotificationsEnabled}
+            onInPageWarningsChange={setInPageWarningsEnabled}
             history={history}
             onHistoryChange={setHistoryEnabled}
             onViewHistory={() => {
