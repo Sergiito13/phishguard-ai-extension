@@ -1,4 +1,5 @@
 import type { AnalysisRequest, AnalysisResponse } from '../../types/analysis';
+import { normalizeOrigin } from '../analysis/normalizeOrigin';
 
 export const API_BASE_URL = 'http://127.0.0.1:8000/api/v1';
 
@@ -15,20 +16,15 @@ export class AnalysisApiError extends Error {
 }
 
 export async function analyzeUrl(url: string, signal?: AbortSignal): Promise<AnalysisResponse> {
-  let parsedUrl: URL;
-
-  try {
-    parsedUrl = new URL(url);
-  } catch {
-    throw new AnalysisApiError('errors.invalidUrl');
-  }
-
-  if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-    throw new AnalysisApiError('errors.unsupportedUrl');
+  const normalized = normalizeOrigin(url);
+  if (!normalized.ok) {
+    throw new AnalysisApiError(
+      normalized.reason === 'invalid_url' ? 'errors.invalidUrl' : 'errors.unsupportedUrl',
+    );
   }
 
   // Privacy: send only scheme, hostname and port. Never send paths/queries/fragments.
-  const request: AnalysisRequest = { url: `${parsedUrl.origin}/` };
+  const request: AnalysisRequest = { url: normalized.requestUrl };
   let response: Response;
 
   try {
