@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { analyzeUrl, AnalysisApiError } from '../../../lib/api/analysis';
+import { browser } from 'wxt/browser';
+import { AnalysisApiError } from '../../../lib/api/analysis';
+import { makeAnalysisMessage, type AnalysisReply } from '../../../lib/analysis/analysisMessages';
 import type { AnalysisResponse } from '../../../types/analysis';
 
 export type UrlAnalysisState =
@@ -17,14 +19,19 @@ export function useUrlAnalysis() {
   const [state, setState] = useState<UrlAnalysisState>({ status: 'idle' });
   const controllerRef = useRef<AbortController | null>(null);
 
-  const analyze = useCallback(async (url: string) => {
+  const analyze = useCallback(async (url: string, forceRefresh = false) => {
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
     setState({ status: 'scanning' });
 
     try {
-      const result = await analyzeUrl(url, controller.signal);
+      const message = makeAnalysisMessage(url, forceRefresh);
+      if (!message) throw new AnalysisApiError('errors.invalidUrl');
+      const reply = (await browser.runtime.sendMessage(message)) as AnalysisReply | undefined;
+      if (!reply || typeof reply.ok !== 'boolean') throw new AnalysisApiError('errors.connection');
+      if (!reply.ok) throw new AnalysisApiError(reply.translationKey, reply.interpolation);
+      const result = reply.result;
       if (!controller.signal.aborted) setState({ status: 'success', result });
     } catch (error) {
       if (controller.signal.aborted) return;

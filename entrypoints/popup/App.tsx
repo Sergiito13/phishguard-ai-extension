@@ -36,12 +36,12 @@ function App() {
   } = useAnalysisPreferences();
   const {
     state: history,
-    recordAnalysis,
+
     setEnabled: setHistoryEnabled,
     removeEntry,
     clearHistory,
   } = useAnalysisHistory();
-  const savedResultRef = useRef<object | null>(null);
+
   const automaticScanDecisionTaken = useRef(false);
   const hasOpenedSettings = useRef(false);
 
@@ -71,14 +71,6 @@ function App() {
       void analyze(website.url);
     }
   }, [preferences.status, preferences.autoAnalyzeOnOpen, website, analysis.status, analyze]);
-
-  // Record each successful request once (manual or automatic) after a user opt-in.
-  // recordAnalysis checks the latest stored consent before persisting anything.
-  useEffect(() => {
-    if (analysis.status !== 'success' || savedResultRef.current === analysis.result) return;
-    savedResultRef.current = analysis.result;
-    void recordAnalysis(analysis.result);
-  }, [analysis, recordAnalysis]);
 
   const isWebsiteAvailable = website.status === 'ready';
   const isScanning = analysis.status === 'scanning';
@@ -114,7 +106,7 @@ function App() {
   function handleScan() {
     if (website.status !== 'ready' || isScanning) return;
     setResultView('summary');
-    void analyze(website.url);
+    void analyze(website.url, true);
   }
 
   function toggleSettings() {

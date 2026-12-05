@@ -1,6 +1,14 @@
-import { browser } from 'wxt/browser';
+﻿import { browser } from 'wxt/browser';
 
-import { analyzeUrl } from '../lib/api/analysis';
+import { AnalysisApiError } from '../lib/api/analysis';
+import { AnalysisCoordinator } from '../lib/analysis/analysisCoordinator';
+import { SessionCache } from '../lib/analysis/sessionCache';
+import { normalizeOrigin } from '../lib/analysis/normalizeOrigin';
+import {
+  ANALYSIS_REQUEST,
+  parseAnalysisMessage,
+  type AnalysisReply,
+} from '../lib/analysis/analysisMessages';
 import type { AnalysisResponse } from '../types/analysis';
 import {
   HISTORY_ENABLED_KEY,
@@ -33,7 +41,6 @@ function getBadgeAction(): BadgeAction | undefined {
 }
 
 interface CachedClassification {
-  expiresAt: number;
   threat: boolean;
   score?: number;
   threshold?: number;
@@ -43,15 +50,16 @@ interface CachedClassification {
 
 // In-memory only; MV3 may clear these when the service worker sleeps.
 const SUCCESS_TTL_MS = 10 * 60 * 1000;
-const ERROR_TTL_MS = 60 * 1000;
-const MAX_CACHED_ORIGINS = 100;
+
 const MAX_ALERTED_ORIGINS = 100;
 
 export default defineBackground(() => {
-  const checkedOrigins = new Map<string, CachedClassification>();
+  const cache = new SessionCache(browser.storage.session);
+  const coordinator = new AnalysisCoordinator(cache);
+  const ready = cache.initialize();
   const notifiedOrigins = new Map<string, number>();
   const notifyingOrigins = new Set<string>();
-  const inflight = new Map<string, AbortController>();
+  const inflight = new Set<AbortController>();
   const badgeTabIds = new Set<number>();
   const inPageTabIds = new Set<number>();
   const dismissedOnTab = new Map<number, string>();
@@ -109,28 +117,6 @@ export default defineBackground(() => {
     );
   }
 
-  function rememberResult(
-    origin: string,
-    threat: boolean,
-    milliseconds: number,
-    details?: { score: number; threshold: number; modelVersion: string; calibrated: boolean },
-  ) {
-    checkedOrigins.delete(origin);
-    checkedOrigins.set(origin, {
-      threat,
-      expiresAt: Date.now() + milliseconds,
-      score: details?.score,
-      threshold: details?.threshold,
-      modelVersion: details?.modelVersion,
-      calibrated: details?.calibrated,
-    });
-    while (checkedOrigins.size > MAX_CACHED_ORIGINS) {
-      const oldest = checkedOrigins.keys().next().value;
-      if (oldest === undefined) break;
-      checkedOrigins.delete(oldest);
-    }
-  }
-
   function wasRecentlyNotified(origin: string) {
     const expiry = notifiedOrigins.get(origin);
     return expiry !== undefined && expiry > Date.now();
@@ -157,7 +143,7 @@ export default defineBackground(() => {
         await action.setBadgeBackgroundColor({ tabId, color: '#D74B60' });
         await action.setTitle({
           tabId,
-          title: `PhishGuard AI — posible phishing (experimental): ${hostname ?? ''}`,
+          title: `PhishGuard AI â€” posible phishing (experimental): ${hostname ?? ''}`,
         });
       } else {
         badgeTabIds.delete(tabId);
@@ -258,9 +244,9 @@ export default defineBackground(() => {
   }
 
   function stopBackgroundAnalysis() {
-    for (const controller of inflight.values()) controller.abort();
+    for (const controller of inflight) controller.abort();
     inflight.clear();
-    checkedOrigins.clear();
+    cache.clear();
     notifiedOrigins.clear();
     void clearAllBadges();
     hideAllWarnings();
@@ -332,89 +318,99 @@ export default defineBackground(() => {
     }
   }
 
+  async function recordFresh(result: AnalysisResponse, source: string): Promise<void> {
+    if (source !== 'network') return;
+    await queueHistoryMutation(() => recordLocalHistory(result)).catch((error: unknown) => {
+      console.warn('[PhishGuard] History write failed:', error);
+    });
+  }
+
   // Never analyze pages unless background analysis was explicitly enabled.
   async function analyzeActiveOrigin(rawUrl: string, tabId: number) {
-    let origin: string;
-    try {
-      const url = new URL(rawUrl);
-      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-        await setTabBadge(tabId, false);
-        return;
-      }
-      origin = url.origin;
-    } catch {
+    const normalized = normalizeOrigin(rawUrl);
+    if (!normalized.ok) {
       await setTabBadge(tabId, false);
       return;
     }
-
+    const { origin } = normalized;
+    const controller = new AbortController();
+    inflight.add(controller);
     try {
+      await ready;
       const [stored, hasTabsPermission] = await Promise.all([
         browser.storage.local.get(BACKGROUND_ANALYSIS_ENABLED_KEY),
         browser.permissions.contains({ permissions: ['tabs'] }),
       ]);
-      if (stored[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true || !hasTabsPermission) return;
-
-      const cached = checkedOrigins.get(origin);
-      if (cached && cached.expiresAt > Date.now()) {
-        await updateCurrentTabBadge(tabId, origin, cached.threat);
-        if (cached.threat) {
-          await notifyThreat(tabId, origin);
-          await showInPageWarning(tabId, origin, cached);
-        } else {
-          await hideWarning(tabId);
-        }
+      if (
+        controller.signal.aborted ||
+        stored[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true ||
+        !hasTabsPermission ||
+        !(await isStillCurrent(tabId, origin))
+      )
         return;
-      }
-      if (inflight.has(origin)) return;
-
-      const controller = new AbortController();
-      inflight.set(origin, controller);
-
-      try {
-        // The API client sends ONLY the URL origin, no path/query/fragment.
-        const result = await analyzeUrl(origin, controller.signal);
-        if (controller.signal.aborted) return;
-
-        const latest = await browser.storage.local.get(BACKGROUND_ANALYSIS_ENABLED_KEY);
-        if (controller.signal.aborted || latest[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true) {
-          return;
-        }
-
-        const threat = result.prediction === 'potential_phishing';
-        const classification = {
+      const { result, source } = await coordinator.analyze(origin, { signal: controller.signal });
+      await cache.flush();
+      const latest = await browser.storage.local.get(BACKGROUND_ANALYSIS_ENABLED_KEY);
+      if (controller.signal.aborted || latest[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true) return;
+      await recordFresh(result, source);
+      if (controller.signal.aborted || !(await isStillCurrent(tabId, origin))) return;
+      const threat = result.prediction === 'potential_phishing';
+      await updateCurrentTabBadge(tabId, origin, threat);
+      if (threat) {
+        await notifyThreat(tabId, origin);
+        await showInPageWarning(tabId, origin, {
+          threat,
           score: result.phishing_score,
           threshold: result.threshold,
           modelVersion: result.model_version,
           calibrated: result.calibrated,
-        };
-        rememberResult(origin, threat, SUCCESS_TTL_MS, classification);
-        await updateCurrentTabBadge(tabId, origin, threat);
-        if (threat) {
-          await notifyThreat(tabId, origin);
-          await showInPageWarning(tabId, origin, {
-            threat,
-            expiresAt: Date.now() + SUCCESS_TTL_MS,
-            ...classification,
-          });
-        } else {
-          await hideWarning(tabId);
-        }
-
-        console.info('[PhishGuard] Background analysis completed:', origin, result.prediction);
-
-        await queueHistoryMutation(() => recordLocalHistory(result));
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        rememberResult(origin, false, ERROR_TTL_MS);
-        console.warn('[PhishGuard] Background analysis failed:', error);
-      } finally {
-        if (inflight.get(origin) === controller) inflight.delete(origin);
+        });
+      } else if (await isStillCurrent(tabId, origin)) {
+        await hideWarning(tabId);
       }
     } catch (error) {
-      console.warn('[PhishGuard] Unable to check background analysis consent:', error);
+      if (!controller.signal.aborted)
+        console.warn('[PhishGuard] Background analysis failed:', error);
+      // A failure is not a classification: never cache or display it as safe.
+    } finally {
+      inflight.delete(controller);
     }
   }
 
+  async function analyzePopup(message: unknown): Promise<AnalysisReply> {
+    const request = parseAnalysisMessage(message);
+    if (!request) return { ok: false, translationKey: 'errors.invalidUrl' };
+    try {
+      const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+      const normalized = tab?.url ? normalizeOrigin(tab.url) : undefined;
+      if (!tab || !normalized?.ok || normalized.origin !== request.origin) {
+        return { ok: false, translationKey: 'errors.invalidUrl' };
+      }
+      // Keep private-window requests out of shared cache and history.
+      if (tab.incognito) {
+        const { result, source } = await new AnalysisCoordinator().analyze(request.origin, {
+          forceRefresh: true,
+        });
+        return { ok: true, result, source };
+      }
+      await ready;
+      const { result, source } = await coordinator.analyze(request.origin, {
+        forceRefresh: request.forceRefresh,
+      });
+      await cache.flush();
+      await recordFresh(result, source);
+      return { ok: true, result, source };
+    } catch (error) {
+      if (error instanceof AnalysisApiError) {
+        return {
+          ok: false,
+          translationKey: error.translationKey,
+          interpolation: error.interpolation,
+        };
+      }
+      return { ok: false, translationKey: 'errors.unexpected' };
+    }
+  }
   // Event listeners must be registered synchronously for Chrome MV3.
   browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     if (tab.incognito) return;
@@ -467,6 +463,15 @@ export default defineBackground(() => {
       enabled?: unknown;
       id?: unknown;
     };
+
+    if (data.type === ANALYSIS_REQUEST) {
+      if (sender.tab !== undefined || sender.url !== browser.runtime.getURL('/popup.html')) {
+        sendResponse({ ok: false, translationKey: 'errors.unexpected' });
+        return false;
+      }
+      void analyzePopup(message).then(sendResponse);
+      return true;
+    }
 
     // Only the extension popup may request history writes, never content scripts.
     if (data.type?.startsWith('phishguard:history:')) {
