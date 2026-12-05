@@ -4,7 +4,7 @@ import { normalizeOrigin } from './normalizeOrigin';
 export const ANALYSIS_CACHE_TTL_MS = 10 * 60 * 1000;
 export const ANALYSIS_CACHE_LIMIT = 100;
 
-interface CacheEntry {
+export interface CacheEntry {
   result: AnalysisResponse;
   expiresAt: number;
 }
@@ -35,6 +35,7 @@ export class AnalysisCache {
   }
 
   set(url: string, result: AnalysisResponse): boolean {
+    if (!result || typeof result.url !== 'string') return false;
     const normalized = normalizeOrigin(url);
     const responseOrigin = normalizeOrigin(result.url);
     if (
@@ -60,7 +61,15 @@ export class AnalysisCache {
     this.pruneExpired();
     this.entries.delete(normalized.origin);
     this.entries.set(normalized.origin, {
-      result: { ...result, url: normalized.requestUrl },
+      result: {
+        url: normalized.requestUrl,
+        prediction: result.prediction,
+        phishing_score: result.phishing_score,
+        threshold: result.threshold,
+        calibrated: result.calibrated,
+        model_version: result.model_version,
+        features_analyzed: result.features_analyzed,
+      },
       expiresAt: this.now() + this.ttlMs,
     });
     while (this.entries.size > this.limit) {
@@ -84,6 +93,37 @@ export class AnalysisCache {
     const now = this.now();
     for (const [origin, entry] of this.entries) {
       if (entry.expiresAt <= now) this.entries.delete(origin);
+    }
+  }
+
+  snapshot(): CacheEntry[] {
+    this.pruneExpired();
+    return [...this.entries.values()].map(({ result, expiresAt }) => ({
+      result: { ...result },
+      expiresAt,
+    }));
+  }
+
+  /** Restore only into an empty cache at startup, retaining absolute expiry and LRU order. */
+  restore(value: unknown): void {
+    if (this.size !== 0 || !Array.isArray(value)) return;
+    const now = this.now();
+    for (const candidate of value.slice(-this.limit)) {
+      if (!candidate || typeof candidate !== 'object') continue;
+      const { result, expiresAt } = candidate as CacheEntry;
+      if (
+        typeof expiresAt !== 'number' ||
+        !Number.isFinite(expiresAt) ||
+        expiresAt <= now ||
+        expiresAt > now + this.ttlMs ||
+        !result ||
+        typeof result.url !== 'string'
+      )
+        continue;
+      const normalized = normalizeOrigin(result.url);
+      if (!normalized.ok || !this.set(normalized.origin, result)) continue;
+      const entry = this.entries.get(normalized.origin);
+      if (entry) entry.expiresAt = expiresAt;
     }
   }
 
