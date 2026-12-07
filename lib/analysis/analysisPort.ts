@@ -1,0 +1,106 @@
+import { AnalysisApiError } from '../api/analysis';
+import type { AnalysisMessage, AnalysisReply } from './analysisMessages';
+
+export const ANALYSIS_PORT = 'phishguard:analysis';
+
+interface PortEvent<T> {
+  addListener(listener: T): void;
+  removeListener(listener: T): void;
+}
+
+export interface AnalysisPort {
+  postMessage(message: AnalysisMessage | AnalysisReply): void;
+  disconnect(): void;
+  onMessage: PortEvent<(message: unknown) => void>;
+  onDisconnect: PortEvent<() => void>;
+}
+
+/** A dedicated port per request makes the connection itself the request identity. */
+export function requestOverPort(
+  port: AnalysisPort,
+  message: AnalysisMessage,
+  signal: AbortSignal,
+): Promise<AnalysisReply> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    function cleanup() {
+      if (settled) return false;
+      settled = true;
+      signal.removeEventListener('abort', abort);
+      port.onMessage.removeListener(receive);
+      port.onDisconnect.removeListener(disconnected);
+      return true;
+    }
+    function close() {
+      try {
+        port.disconnect();
+      } catch {
+        /* Already disconnected. */
+      }
+    }
+    function abort() {
+      if (!cleanup()) return;
+      close();
+      reject(new DOMException('Analysis cancelled', 'AbortError'));
+    }
+    function disconnected() {
+      if (cleanup()) reject(new AnalysisApiError('errors.connection'));
+    }
+    function receive(value: unknown) {
+      if (!cleanup()) return;
+      close();
+      if (!value || typeof value !== 'object' || typeof (value as AnalysisReply).ok !== 'boolean') {
+        reject(new AnalysisApiError('errors.invalidResponse'));
+        return;
+      }
+      resolve(value as AnalysisReply);
+    }
+    port.onMessage.addListener(receive);
+    port.onDisconnect.addListener(disconnected);
+    signal.addEventListener('abort', abort, { once: true });
+    if (signal.aborted) {
+      abort();
+      return;
+    }
+    try {
+      port.postMessage(message);
+    } catch {
+      disconnected();
+      close();
+    }
+  });
+}
+
+/** Accept at most one analysis per connection and cancel only its consumer. */
+export function serveAnalysisPort(
+  port: AnalysisPort,
+  analyze: (message: unknown, signal: AbortSignal) => Promise<AnalysisReply>,
+): void {
+  const controller = new AbortController();
+  let started = false;
+  function disconnect() {
+    controller.abort();
+    port.onMessage.removeListener(receive);
+    port.onDisconnect.removeListener(disconnect);
+  }
+  function receive(message: unknown) {
+    if (started || controller.signal.aborted) return;
+    started = true;
+    void Promise.resolve()
+      .then(() => analyze(message, controller.signal))
+      .then(
+        (reply) => send(reply),
+        () => send({ ok: false, translationKey: 'errors.unexpected' }),
+      );
+  }
+  function send(reply: AnalysisReply) {
+    if (controller.signal.aborted) return;
+    try {
+      port.postMessage(reply);
+    } catch {
+      disconnect();
+    }
+  }
+  port.onDisconnect.addListener(disconnect);
+  port.onMessage.addListener(receive);
+}

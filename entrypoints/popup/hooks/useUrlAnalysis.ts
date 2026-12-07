@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { browser } from 'wxt/browser';
 import { AnalysisApiError } from '../../../lib/api/analysis';
-import { makeAnalysisMessage, type AnalysisReply } from '../../../lib/analysis/analysisMessages';
+import { makeAnalysisMessage } from '../../../lib/analysis/analysisMessages';
+import { ANALYSIS_PORT, requestOverPort } from '../../../lib/analysis/analysisPort';
 import type { AnalysisResponse } from '../../../types/analysis';
 
 export type UrlAnalysisState =
@@ -28,8 +29,8 @@ export function useUrlAnalysis() {
     try {
       const message = makeAnalysisMessage(url, forceRefresh);
       if (!message) throw new AnalysisApiError('errors.invalidUrl');
-      const reply = (await browser.runtime.sendMessage(message)) as AnalysisReply | undefined;
-      if (!reply || typeof reply.ok !== 'boolean') throw new AnalysisApiError('errors.connection');
+      const port = browser.runtime.connect({ name: ANALYSIS_PORT });
+      const reply = await requestOverPort(port, message, controller.signal);
       if (!reply.ok) throw new AnalysisApiError(reply.translationKey, reply.interpolation);
       const result = reply.result;
       if (!controller.signal.aborted) setState({ status: 'success', result });

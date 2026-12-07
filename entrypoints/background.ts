@@ -5,11 +5,8 @@ import { AnalysisCoordinator } from '../lib/analysis/analysisCoordinator';
 import { AnalysisLifecycle } from '../lib/analysis/analysisLifecycle';
 import { SessionCache } from '../lib/analysis/sessionCache';
 import { normalizeOrigin } from '../lib/analysis/normalizeOrigin';
-import {
-  ANALYSIS_REQUEST,
-  parseAnalysisMessage,
-  type AnalysisReply,
-} from '../lib/analysis/analysisMessages';
+import { parseAnalysisMessage, type AnalysisReply } from '../lib/analysis/analysisMessages';
+import { ANALYSIS_PORT, serveAnalysisPort } from '../lib/analysis/analysisPort';
 import type { AnalysisResponse } from '../types/analysis';
 import {
   HISTORY_ENABLED_KEY,
@@ -383,7 +380,7 @@ export default defineBackground(() => {
     }
   }
 
-  async function analyzePopup(message: unknown): Promise<AnalysisReply> {
+  async function analyzePopup(message: unknown, signal: AbortSignal): Promise<AnalysisReply> {
     const request = parseAnalysisMessage(message);
     if (!request) return { ok: false, translationKey: 'errors.invalidUrl' };
     try {
@@ -392,18 +389,22 @@ export default defineBackground(() => {
       if (!tab || !normalized?.ok || normalized.origin !== request.origin) {
         return { ok: false, translationKey: 'errors.invalidUrl' };
       }
+      if (signal.aborted) return { ok: false, translationKey: 'errors.unexpected' };
       // Keep private-window requests out of shared cache and history.
       if (tab.incognito) {
         const { result, source } = await new AnalysisCoordinator().analyze(request.origin, {
           forceRefresh: true,
+          signal,
         });
         return { ok: true, result, source };
       }
       await ready;
       const { result, source } = await coordinator.analyze(request.origin, {
         forceRefresh: request.forceRefresh,
+        signal,
       });
       await cache.flush();
+      if (signal.aborted) return { ok: false, translationKey: 'errors.unexpected' };
       await recordFresh(result, source);
       return { ok: true, result, source };
     } catch (error) {
@@ -462,6 +463,18 @@ export default defineBackground(() => {
     dismissedOnTab.delete(tabId);
   });
 
+  browser.runtime.onConnect.addListener((port) => {
+    if (port.name !== ANALYSIS_PORT) return;
+    if (
+      port.sender?.tab !== undefined ||
+      port.sender?.url !== browser.runtime.getURL('/popup.html')
+    ) {
+      port.disconnect();
+      return;
+    }
+    serveAnalysisPort(port, analyzePopup);
+  });
+
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     if (!message || typeof message !== 'object') return;
     const data = message as {
@@ -471,15 +484,6 @@ export default defineBackground(() => {
       enabled?: unknown;
       id?: unknown;
     };
-
-    if (data.type === ANALYSIS_REQUEST) {
-      if (sender.tab !== undefined || sender.url !== browser.runtime.getURL('/popup.html')) {
-        sendResponse({ ok: false, translationKey: 'errors.unexpected' });
-        return false;
-      }
-      void analyzePopup(message).then(sendResponse);
-      return true;
-    }
 
     // Only the extension popup may request history writes, never content scripts.
     if (data.type?.startsWith('phishguard:history:')) {
