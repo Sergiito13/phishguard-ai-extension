@@ -91,6 +91,8 @@
     "privacyText": "We currently analyze only the URL origin, not the page content."
   },
   "errors": {
+    "timeout": "The server took too long to respond. Please try again.",
+    "cooldown": "The server is temporarily unavailable. Please try again in a few seconds.",
     "invalidUrl": "The provided URL is invalid.",
     "unsupportedUrl": "Only HTTP and HTTPS URLs can be analyzed.",
     "connection": "Could not connect to FastAPI. Check that the server is running.",

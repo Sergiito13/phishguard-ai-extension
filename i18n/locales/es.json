@@ -91,6 +91,8 @@
     "privacyText": "Actualmente solo analizamos el origen de la URL, no el contenido de la página."
   },
   "errors": {
+    "timeout": "El servidor ha tardado demasiado en responder. Int\u00e9ntalo de nuevo.",
+    "cooldown": "El servidor no est\u00e1 disponible temporalmente. Int\u00e9ntalo de nuevo en unos segundos.",
     "invalidUrl": "La dirección proporcionada no es válida.",
     "unsupportedUrl": "Solo se pueden analizar direcciones HTTP y HTTPS.",
     "connection": "No se puede conectar con FastAPI. Comprueba que el servidor está funcionando.",
