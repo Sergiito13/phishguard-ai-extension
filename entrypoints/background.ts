@@ -1,7 +1,8 @@
-﻿import { browser } from 'wxt/browser';
+import { browser } from 'wxt/browser';
 
 import { AnalysisApiError } from '../lib/api/analysis';
 import { AnalysisCoordinator } from '../lib/analysis/analysisCoordinator';
+import { AnalysisLifecycle } from '../lib/analysis/analysisLifecycle';
 import { SessionCache } from '../lib/analysis/sessionCache';
 import { normalizeOrigin } from '../lib/analysis/normalizeOrigin';
 import {
@@ -59,7 +60,7 @@ export default defineBackground(() => {
   const ready = cache.initialize();
   const notifiedOrigins = new Map<string, number>();
   const notifyingOrigins = new Set<string>();
-  const inflight = new Set<AbortController>();
+  const lifecycle = new AnalysisLifecycle();
   const badgeTabIds = new Set<number>();
   const inPageTabIds = new Set<number>();
   const dismissedOnTab = new Map<number, string>();
@@ -244,9 +245,7 @@ export default defineBackground(() => {
   }
 
   function stopBackgroundAnalysis() {
-    for (const controller of inflight) controller.abort();
-    inflight.clear();
-    cache.clear();
+    lifecycle.cancelAll();
     notifiedOrigins.clear();
     void clearAllBadges();
     hideAllWarnings();
@@ -329,12 +328,13 @@ export default defineBackground(() => {
   async function analyzeActiveOrigin(rawUrl: string, tabId: number) {
     const normalized = normalizeOrigin(rawUrl);
     if (!normalized.ok) {
+      lifecycle.cancel(tabId);
       await setTabBadge(tabId, false);
       return;
     }
     const { origin } = normalized;
-    const controller = new AbortController();
-    inflight.add(controller);
+    const context = lifecycle.begin(tabId, origin);
+    if (!context) return;
     try {
       await ready;
       const [stored, hasTabsPermission] = await Promise.all([
@@ -342,22 +342,29 @@ export default defineBackground(() => {
         browser.permissions.contains({ permissions: ['tabs'] }),
       ]);
       if (
-        controller.signal.aborted ||
+        context.signal.aborted ||
         stored[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true ||
         !hasTabsPermission ||
         !(await isStillCurrent(tabId, origin))
       )
         return;
-      const { result, source } = await coordinator.analyze(origin, { signal: controller.signal });
+      const { result, source } = await coordinator.analyze(origin, { signal: context.signal });
       await cache.flush();
       const latest = await browser.storage.local.get(BACKGROUND_ANALYSIS_ENABLED_KEY);
-      if (controller.signal.aborted || latest[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true) return;
+      if (context.signal.aborted || latest[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true) return;
       await recordFresh(result, source);
-      if (controller.signal.aborted || !(await isStillCurrent(tabId, origin))) return;
+      if (
+        !lifecycle.isCurrent(context) ||
+        !(await isStillCurrent(tabId, origin)) ||
+        !lifecycle.isCurrent(context)
+      )
+        return;
       const threat = result.prediction === 'potential_phishing';
       await updateCurrentTabBadge(tabId, origin, threat);
+      if (!lifecycle.isCurrent(context)) return;
       if (threat) {
         await notifyThreat(tabId, origin);
+        if (!lifecycle.isCurrent(context)) return;
         await showInPageWarning(tabId, origin, {
           threat,
           score: result.phishing_score,
@@ -369,11 +376,10 @@ export default defineBackground(() => {
         await hideWarning(tabId);
       }
     } catch (error) {
-      if (!controller.signal.aborted)
-        console.warn('[PhishGuard] Background analysis failed:', error);
+      if (!context.signal.aborted) console.warn('[PhishGuard] Background analysis failed:', error);
       // A failure is not a classification: never cache or display it as safe.
     } finally {
-      inflight.delete(controller);
+      lifecycle.finish(context);
     }
   }
 
@@ -416,6 +422,7 @@ export default defineBackground(() => {
     if (tab.incognito) return;
 
     if (changeInfo.url) {
+      lifecycle.cancel(tabId);
       const originalOrigin = dismissedOnTab.get(tabId);
       if (originalOrigin) {
         try {
@@ -449,6 +456,7 @@ export default defineBackground(() => {
   });
 
   browser.tabs.onRemoved.addListener((tabId) => {
+    lifecycle.cancel(tabId);
     badgeTabIds.delete(tabId);
     inPageTabIds.delete(tabId);
     dismissedOnTab.delete(tabId);
