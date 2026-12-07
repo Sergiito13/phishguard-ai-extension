@@ -1,58 +1,83 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-
 import { browser } from 'wxt/browser';
 import { AnalysisApiError } from '../../../lib/api/analysis';
-import { makeAnalysisMessage } from '../../../lib/analysis/analysisMessages';
+import { makeBoundAnalysisMessage, matchesNavigation } from '../../../lib/analysis/analysisContext';
 import { ANALYSIS_PORT, requestOverPort } from '../../../lib/analysis/analysisPort';
 import type { AnalysisResponse } from '../../../types/analysis';
+import type { ActiveTabState } from './useActiveTab';
 
 export type UrlAnalysisState =
   | { status: 'idle' }
   | { status: 'scanning' }
   | { status: 'success'; result: AnalysisResponse }
-  | {
-      status: 'error';
-      translationKey: string;
-      interpolation?: Record<string, string | number>;
-    };
+  | { status: 'error'; translationKey: string; interpolation?: Record<string, string | number> };
 
-export function useUrlAnalysis() {
-  const [state, setState] = useState<UrlAnalysisState>({ status: 'idle' });
-  const controllerRef = useRef<AbortController | null>(null);
+const idle: UrlAnalysisState = { status: 'idle' };
 
-  const analyze = useCallback(async (url: string, forceRefresh = false) => {
-    controllerRef.current?.abort();
-    const controller = new AbortController();
-    controllerRef.current = controller;
-    setState({ status: 'scanning' });
+export function useUrlAnalysis(website: ActiveTabState) {
+  const context = website.status === 'ready' ? website : undefined;
+  const [snapshot, setSnapshot] = useState<{ context: typeof context; state: UrlAnalysisState }>({
+    context: undefined,
+    state: idle,
+  });
+  const pending = useRef<{ context: typeof context; controller: AbortController } | null>(null);
+  const state = context && snapshot.context === context ? snapshot.state : idle;
 
-    try {
-      const message = makeAnalysisMessage(url, forceRefresh);
-      if (!message) throw new AnalysisApiError('errors.invalidUrl');
-      const port = browser.runtime.connect({ name: ANALYSIS_PORT });
-      const reply = await requestOverPort(port, message, controller.signal);
-      if (!reply.ok) throw new AnalysisApiError(reply.translationKey, reply.interpolation);
-      const result = reply.result;
-      if (!controller.signal.aborted) setState({ status: 'success', result });
-    } catch (error) {
-      if (controller.signal.aborted) return;
-
-      if (error instanceof AnalysisApiError) {
-        setState({
-          status: 'error',
-          translationKey: error.translationKey,
-          interpolation: error.interpolation,
-        });
-      } else {
-        console.error('Unexpected URL analysis error', error);
-        setState({ status: 'error', translationKey: 'errors.unexpected' });
+  const analyze = useCallback(
+    async (forceRefresh = false) => {
+      if (!context) return;
+      pending.current?.controller.abort();
+      const controller = new AbortController();
+      const request = { context, controller };
+      pending.current = request;
+      const current = () => pending.current === request && !controller.signal.aborted;
+      const publish = (next: UrlAnalysisState) => {
+        if (current()) setSnapshot({ context, state: next });
+      };
+      publish({ status: 'scanning' });
+      try {
+        const message = makeBoundAnalysisMessage(context.tabId, context.url, forceRefresh);
+        if (!message) throw new AnalysisApiError('errors.invalidUrl');
+        const port = browser.runtime.connect({ name: ANALYSIS_PORT });
+        const reply = await requestOverPort(port, message, controller.signal);
+        if (!current()) return;
+        const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+        if (!current()) return;
+        if (!matchesNavigation(message, tab)) {
+          publish(idle);
+          return;
+        }
+        if (!reply.ok) throw new AnalysisApiError(reply.translationKey, reply.interpolation);
+        if (
+          !matchesNavigation(message, { id: context.tabId, active: true, url: reply.result?.url })
+        ) {
+          throw new AnalysisApiError('errors.invalidResponse');
+        }
+        publish({ status: 'success', result: reply.result });
+      } catch (error) {
+        if (!current()) return;
+        if (error instanceof AnalysisApiError) {
+          publish({
+            status: 'error',
+            translationKey: error.translationKey,
+            interpolation: error.interpolation,
+          });
+        } else {
+          publish({ status: 'error', translationKey: 'errors.unexpected' });
+        }
+      } finally {
+        if (pending.current === request) pending.current = null;
       }
-    } finally {
-      if (controllerRef.current === controller) controllerRef.current = null;
-    }
-  }, []);
+    },
+    [context],
+  );
 
-  useEffect(() => () => controllerRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      if (pending.current?.context === context) pending.current?.controller.abort();
+    },
+    [context],
+  );
 
   return { state, analyze };
 }

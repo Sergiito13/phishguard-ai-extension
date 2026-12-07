@@ -26,7 +26,7 @@ type PopupView = 'analysis' | 'settings' | 'history';
 function App() {
   const { t } = useTranslation();
   const website = useActiveTab();
-  const { state: analysis, analyze } = useUrlAnalysis();
+  const { state: analysis, analyze } = useUrlAnalysis(website);
   const {
     state: preferences,
     setAutoAnalyzeOnOpen,
@@ -68,7 +68,7 @@ function App() {
       analysis.status === 'idle' &&
       !hasOpenedSettings.current
     ) {
-      void analyze(website.url);
+      void analyze();
     }
   }, [preferences.status, preferences.autoAnalyzeOnOpen, website, analysis.status, analyze]);
 
@@ -106,7 +106,7 @@ function App() {
   function handleScan() {
     if (website.status !== 'ready' || isScanning) return;
     setResultView('summary');
-    void analyze(website.url, true);
+    void analyze(true);
   }
 
   function toggleSettings() {

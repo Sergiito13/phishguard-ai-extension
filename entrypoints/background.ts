@@ -5,7 +5,8 @@ import { AnalysisCoordinator } from '../lib/analysis/analysisCoordinator';
 import { AnalysisLifecycle } from '../lib/analysis/analysisLifecycle';
 import { SessionCache } from '../lib/analysis/sessionCache';
 import { normalizeOrigin } from '../lib/analysis/normalizeOrigin';
-import { parseAnalysisMessage, type AnalysisReply } from '../lib/analysis/analysisMessages';
+import type { AnalysisReply } from '../lib/analysis/analysisMessages';
+import { matchesNavigation, parseBoundAnalysisMessage } from '../lib/analysis/analysisContext';
 import { ANALYSIS_PORT, serveAnalysisPort } from '../lib/analysis/analysisPort';
 import type { AnalysisResponse } from '../types/analysis';
 import {
@@ -182,8 +183,13 @@ export default defineBackground(() => {
     });
   }
 
-  async function showInPageWarning(tabId: number, origin: string, cached: CachedClassification) {
-    if (!cached.threat || dismissedOnTab.get(tabId) === origin) return;
+  async function showInPageWarning(
+    tabId: number,
+    origin: string,
+    cached: CachedClassification,
+    signal: AbortSignal,
+  ) {
+    if (signal.aborted || !cached.threat || dismissedOnTab.get(tabId) === origin) return;
     if (!(await isStillCurrent(tabId, origin))) return;
 
     const [stored, granted] = await Promise.all([
@@ -221,6 +227,13 @@ export default defineBackground(() => {
       )
         return;
 
+      if (
+        signal.aborted ||
+        !(await isStillCurrent(tabId, origin)) ||
+        signal.aborted ||
+        dismissedOnTab.get(tabId) === origin
+      )
+        return;
       await browser.tabs.sendMessage(tabId, {
         type: 'phishguard:warning-show',
         payload: {
@@ -259,22 +272,27 @@ export default defineBackground(() => {
     }
   }
 
-  async function updateCurrentTabBadge(tabId: number, origin: string, threat: boolean) {
-    if (!(await isStillCurrent(tabId, origin))) return;
+  async function updateCurrentTabBadge(
+    tabId: number,
+    origin: string,
+    threat: boolean,
+    signal: AbortSignal,
+  ) {
+    if (signal.aborted || !(await isStillCurrent(tabId, origin)) || signal.aborted) return;
     await setTabBadge(tabId, threat, new URL(origin).hostname);
   }
 
-  async function notifyThreat(tabId: number, origin: string) {
+  async function notifyThreat(tabId: number, origin: string, signal: AbortSignal) {
     if (wasRecentlyNotified(origin) || notifyingOrigins.has(origin)) return;
     notifyingOrigins.add(origin);
     try {
-      await deliverThreatNotification(tabId, origin);
+      await deliverThreatNotification(tabId, origin, signal);
     } finally {
       notifyingOrigins.delete(origin);
     }
   }
 
-  async function deliverThreatNotification(tabId: number, origin: string) {
+  async function deliverThreatNotification(tabId: number, origin: string, signal: AbortSignal) {
     if (!(await isStillCurrent(tabId, origin))) return;
 
     const [stored, hasPermission] = await Promise.all([
@@ -302,6 +320,7 @@ export default defineBackground(() => {
     const hostname = new URL(origin).hostname.slice(0, 60);
 
     try {
+      if (signal.aborted || !(await isStillCurrent(tabId, origin)) || signal.aborted) return;
       await browser.notifications.create(`phishguard-threat-tab-${tabId}`, {
         type: 'basic',
         iconUrl: browser.runtime.getURL('/icons/128.png'),
@@ -357,19 +376,24 @@ export default defineBackground(() => {
       )
         return;
       const threat = result.prediction === 'potential_phishing';
-      await updateCurrentTabBadge(tabId, origin, threat);
+      await updateCurrentTabBadge(tabId, origin, threat, context.signal);
       if (!lifecycle.isCurrent(context)) return;
       if (threat) {
-        await notifyThreat(tabId, origin);
+        await notifyThreat(tabId, origin, context.signal);
         if (!lifecycle.isCurrent(context)) return;
-        await showInPageWarning(tabId, origin, {
-          threat,
-          score: result.phishing_score,
-          threshold: result.threshold,
-          modelVersion: result.model_version,
-          calibrated: result.calibrated,
-        });
-      } else if (await isStillCurrent(tabId, origin)) {
+        await showInPageWarning(
+          tabId,
+          origin,
+          {
+            threat,
+            score: result.phishing_score,
+            threshold: result.threshold,
+            modelVersion: result.model_version,
+            calibrated: result.calibrated,
+          },
+          context.signal,
+        );
+      } else if ((await isStillCurrent(tabId, origin)) && lifecycle.isCurrent(context)) {
         await hideWarning(tabId);
       }
     } catch (error) {
@@ -381,31 +405,57 @@ export default defineBackground(() => {
   }
 
   async function analyzePopup(message: unknown, signal: AbortSignal): Promise<AnalysisReply> {
-    const request = parseAnalysisMessage(message);
+    const request = parseBoundAnalysisMessage(message);
     if (!request) return { ok: false, translationKey: 'errors.invalidUrl' };
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    let windowId: number | undefined;
+    const updated = (tabId: number, change: { url?: string; status?: string }) => {
+      if (tabId === request.tabId && (change.url !== undefined || change.status === 'loading'))
+        cancel();
+    };
+    const removed = (tabId: number) => {
+      if (tabId === request.tabId) cancel();
+    };
+    const activated = (info: { tabId: number; windowId: number }) => {
+      if (info.tabId !== request.tabId && (windowId === undefined || windowId === info.windowId))
+        cancel();
+    };
+    const current = async () => {
+      if (controller.signal.aborted) return false;
+      const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+      return !controller.signal.aborted && matchesNavigation(request, tab);
+    };
+    signal.addEventListener('abort', cancel, { once: true });
+    browser.tabs.onUpdated.addListener(updated);
+    browser.tabs.onRemoved.addListener(removed);
+    browser.tabs.onActivated.addListener(activated);
+    if (signal.aborted) cancel();
     try {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-      const normalized = tab?.url ? normalizeOrigin(tab.url) : undefined;
-      if (!tab || !normalized?.ok || normalized.origin !== request.origin) {
+      if (!tab || !matchesNavigation(request, tab) || controller.signal.aborted) {
         return { ok: false, translationKey: 'errors.invalidUrl' };
       }
-      if (signal.aborted) return { ok: false, translationKey: 'errors.unexpected' };
+      windowId = tab.windowId;
       // Keep private-window requests out of shared cache and history.
       if (tab.incognito) {
         const { result, source } = await new AnalysisCoordinator().analyze(request.origin, {
           forceRefresh: true,
-          signal,
+          signal: controller.signal,
         });
+        if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
         return { ok: true, result, source };
       }
       await ready;
+      if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
       const { result, source } = await coordinator.analyze(request.origin, {
         forceRefresh: request.forceRefresh,
-        signal,
+        signal: controller.signal,
       });
       await cache.flush();
-      if (signal.aborted) return { ok: false, translationKey: 'errors.unexpected' };
+      if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
       await recordFresh(result, source);
+      if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
       return { ok: true, result, source };
     } catch (error) {
       if (error instanceof AnalysisApiError) {
@@ -416,6 +466,11 @@ export default defineBackground(() => {
         };
       }
       return { ok: false, translationKey: 'errors.unexpected' };
+    } finally {
+      signal.removeEventListener('abort', cancel);
+      browser.tabs.onUpdated.removeListener(updated);
+      browser.tabs.onRemoved.removeListener(removed);
+      browser.tabs.onActivated.removeListener(activated);
     }
   }
   // Event listeners must be registered synchronously for Chrome MV3.
