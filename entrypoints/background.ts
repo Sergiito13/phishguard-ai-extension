@@ -9,14 +9,7 @@ import type { AnalysisReply } from '../lib/analysis/analysisMessages';
 import { matchesNavigation, parseBoundAnalysisMessage } from '../lib/analysis/analysisContext';
 import { ANALYSIS_PORT, serveAnalysisPort } from '../lib/analysis/analysisPort';
 import type { AnalysisResponse } from '../types/analysis';
-import {
-  HISTORY_ENABLED_KEY,
-  HISTORY_ENTRIES_KEY,
-  HISTORY_LIMIT,
-  parseHistoryEntries,
-  toHistoryEntry,
-  isRecentHistoryDuplicate,
-} from '../lib/history/analysisHistory';
+import { AnalysisHistoryService } from '../lib/history/analysisHistoryService';
 import {
   BACKGROUND_ANALYSIS_ENABLED_KEY,
   THREAT_NOTIFICATIONS_ENABLED_KEY,
@@ -63,51 +56,10 @@ export default defineBackground(() => {
   const inPageTabIds = new Set<number>();
   const dismissedOnTab = new Map<number, string>();
 
-  // Popup and background share ONE serialized writer for local history.
-  // Without this queue, concurrent read-modify-write cycles can race.
-  let historyQueue: Promise<void> = Promise.resolve();
-
-  function queueHistoryMutation(operation: () => Promise<void>): Promise<void> {
-    const next = historyQueue.then(operation);
-    historyQueue = next.catch((error: unknown) => {
-      console.error('[PhishGuard] History mutation failed:', error);
-    });
-    return next;
-  }
-
-  async function recordLocalHistory(result: AnalysisResponse): Promise<void> {
-    const stored = await browser.storage.local.get([HISTORY_ENABLED_KEY, HISTORY_ENTRIES_KEY]);
-    // Do not store anything if the user did not explicitly enable local history.
-    if (stored[HISTORY_ENABLED_KEY] !== true) return;
-
-    const entries = parseHistoryEntries(stored[HISTORY_ENTRIES_KEY]);
-    const candidate = toHistoryEntry(result);
-    if (entries.some((entry) => isRecentHistoryDuplicate(candidate, entry))) {
-      // Also compact any duplicates saved before this update.
-      if (
-        Array.isArray(stored[HISTORY_ENTRIES_KEY]) &&
-        stored[HISTORY_ENTRIES_KEY].length !== entries.length
-      ) {
-        await browser.storage.local.set({ [HISTORY_ENTRIES_KEY]: entries });
-      }
-      return;
-    }
-
-    await browser.storage.local.set({
-      [HISTORY_ENTRIES_KEY]: [candidate, ...entries].slice(0, HISTORY_LIMIT),
-    });
-  }
-
-  async function removeLocalHistoryEntry(id: string): Promise<void> {
-    const stored = await browser.storage.local.get(HISTORY_ENTRIES_KEY);
-    const entries = parseHistoryEntries(stored[HISTORY_ENTRIES_KEY]);
-    await browser.storage.local.set({
-      [HISTORY_ENTRIES_KEY]: entries.filter((entry) => entry.id !== id),
-    });
-  }
+  const history = new AnalysisHistoryService(browser.storage.local);
 
   function replyToHistoryMutation(operation: () => Promise<void>) {
-    return queueHistoryMutation(operation).then(
+    return operation().then(
       () => ({ ok: true }),
       (error: unknown) => {
         console.error('[PhishGuard] History request failed:', error);
@@ -333,9 +285,13 @@ export default defineBackground(() => {
     }
   }
 
-  async function recordFresh(result: AnalysisResponse, source: string): Promise<void> {
+  async function recordFresh(
+    result: AnalysisResponse,
+    source: string,
+    generation: number | undefined,
+  ): Promise<void> {
     if (source !== 'network') return;
-    await queueHistoryMutation(() => recordLocalHistory(result)).catch((error: unknown) => {
+    await history.record(result, generation).catch((error: unknown) => {
       console.warn('[PhishGuard] History write failed:', error);
     });
   }
@@ -364,11 +320,13 @@ export default defineBackground(() => {
         !(await isStillCurrent(tabId, origin))
       )
         return;
+      const generation = await history.begin();
+      if (context.signal.aborted) return;
       const { result, source } = await coordinator.analyze(origin, { signal: context.signal });
       await cache.flush();
       const latest = await browser.storage.local.get(BACKGROUND_ANALYSIS_ENABLED_KEY);
       if (context.signal.aborted || latest[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true) return;
-      await recordFresh(result, source);
+      await recordFresh(result, source, generation);
       if (
         !lifecycle.isCurrent(context) ||
         !(await isStillCurrent(tabId, origin)) ||
@@ -448,13 +406,15 @@ export default defineBackground(() => {
       }
       await ready;
       if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
+      const generation = await history.begin();
+      if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
       const { result, source } = await coordinator.analyze(request.origin, {
         forceRefresh: request.forceRefresh,
         signal: controller.signal,
       });
       await cache.flush();
       if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
-      await recordFresh(result, source);
+      await recordFresh(result, source, generation);
       if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
       return { ok: true, result, source };
     } catch (error) {
@@ -535,41 +495,35 @@ export default defineBackground(() => {
     const data = message as {
       type?: string;
       origin?: unknown;
-      result?: AnalysisResponse;
+
       enabled?: unknown;
       id?: unknown;
     };
 
     // Only the extension popup may request history writes, never content scripts.
     if (data.type?.startsWith('phishguard:history:')) {
-      if (sender.tab !== undefined) {
+      if (sender.tab !== undefined || sender.url !== browser.runtime.getURL('/popup.html')) {
         sendResponse({ ok: false });
         return false;
       }
 
       let mutation: (() => Promise<void>) | undefined;
       switch (data.type) {
-        case 'phishguard:history:record': {
-          const result = data.result;
-          if (result && typeof result === 'object') {
-            mutation = () => recordLocalHistory(result);
-          }
-          break;
-        }
         case 'phishguard:history:enable':
           if (typeof data.enabled === 'boolean') {
-            mutation = () => browser.storage.local.set({ [HISTORY_ENABLED_KEY]: data.enabled });
+            const enabled = data.enabled;
+            mutation = () => history.setEnabled(enabled);
           }
           break;
         case 'phishguard:history:remove': {
           const id = data.id;
           if (typeof id === 'string') {
-            mutation = () => removeLocalHistoryEntry(id);
+            mutation = () => history.remove(id);
           }
           break;
         }
         case 'phishguard:history:clear':
-          mutation = () => browser.storage.local.set({ [HISTORY_ENTRIES_KEY]: [] });
+          mutation = () => history.clear();
           break;
       }
       if (!mutation) {

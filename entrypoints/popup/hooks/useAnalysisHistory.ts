@@ -8,7 +8,6 @@ import {
   readHistoryData,
 } from '../../../lib/history/analysisHistory';
 import type { AnalysisHistoryEntry } from '../../../lib/history/analysisHistory';
-import type { AnalysisResponse } from '../../../types/analysis';
 
 export interface AnalysisHistoryState {
   status: 'loading' | 'ready' | 'error';
@@ -27,7 +26,6 @@ const initialState: AnalysisHistoryState = {
 };
 
 type HistoryMessage =
-  | { type: 'phishguard:history:record'; result: AnalysisResponse }
   | { type: 'phishguard:history:enable'; enabled: boolean }
   | { type: 'phishguard:history:remove'; id: string }
   | { type: 'phishguard:history:clear' };
@@ -86,15 +84,6 @@ export function useAnalysisHistory() {
     return () => browser.storage.onChanged.removeListener(onChanged);
   }, []);
 
-  const recordAnalysis = useCallback(async (result: AnalysisResponse) => {
-    try {
-      await sendHistoryRequest({ type: 'phishguard:history:record', result });
-    } catch (error) {
-      console.error('Unable to save analysis to local history', error);
-      setState((previous) => ({ ...previous, error: true }));
-    }
-  }, []);
-
   const setEnabled = useCallback(async (enabled: boolean) => {
     setState((previous) => ({ ...previous, busy: true, error: false }));
     try {
@@ -137,5 +126,5 @@ export function useAnalysisHistory() {
     }
   }, []);
 
-  return { state, recordAnalysis, setEnabled, removeEntry, clearHistory };
+  return { state, setEnabled, removeEntry, clearHistory };
 }
