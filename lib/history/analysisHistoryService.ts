@@ -43,11 +43,16 @@ export class AnalysisHistoryService {
     }
   }
 
-  record(result: AnalysisResponse, generation: number | undefined): Promise<void> {
+  record(
+    result: AnalysisResponse,
+    generation: number | undefined,
+    signal?: AbortSignal,
+  ): Promise<void> {
     return this.enqueue(async () => {
-      if (generation === undefined || generation !== this.generation) return;
+      if (signal?.aborted || generation === undefined || generation !== this.generation) return;
       const stored = await this.storage.get([HISTORY_ENABLED_KEY, HISTORY_ENTRIES_KEY]);
-      if (generation !== this.generation || stored[HISTORY_ENABLED_KEY] !== true) return;
+      if (signal?.aborted || generation !== this.generation || stored[HISTORY_ENABLED_KEY] !== true)
+        return;
       const entries = parseHistoryEntries(stored[HISTORY_ENTRIES_KEY]);
       const candidate = toHistoryEntry(result);
       if (entries.some((entry) => isRecentHistoryDuplicate(candidate, entry))) return;

@@ -13,6 +13,12 @@ export interface AnalysisOptions {
   signal?: AbortSignal;
 }
 type Analyzer = (url: string, signal: AbortSignal) => Promise<AnalysisResponse>;
+
+/** Optional observer for regular-window network flights only. */
+export interface AnalysisHistoryRecorder {
+  begin(): Promise<number | undefined>;
+  record(result: AnalysisResponse, generation: number, signal: AbortSignal): Promise<void>;
+}
 interface Flight {
   controller: AbortController;
   promise: Promise<AnalysisResponse>;
@@ -30,6 +36,7 @@ export class AnalysisCoordinator {
   constructor(
     private readonly cache = new AnalysisCache(),
     private readonly analyzer: Analyzer = analyzeUrl,
+    private readonly history?: AnalysisHistoryRecorder,
   ) {}
 
   async analyze(url: string, options: AnalysisOptions = {}): Promise<CoordinatedAnalysis> {
@@ -51,17 +58,35 @@ export class AnalysisCoordinator {
     }
 
     const controller = new AbortController();
+    const history = this.history;
+    // Capture consent and generation once, at flight creation, not per subscriber.
+    const generation = history ? this.captureHistoryGeneration(history) : undefined;
+    const start = () => {
+      if (controller.signal.aborted) throw abortError();
+      return this.analyzer(requestUrl, controller.signal);
+    };
     const promise = Promise.resolve()
-      .then(() => {
-        if (controller.signal.aborted) throw abortError();
-        return this.analyzer(requestUrl, controller.signal);
-      })
+      .then(() => (generation ? generation.then(start) : start()))
       .then((result) => {
         if (controller.signal.aborted) throw abortError();
         if (!result || !this.cache.set(origin, result)) {
           throw new AnalysisApiError('errors.invalidResponse');
         }
-        return { ...result, url: requestUrl };
+        const classification = { ...result, url: requestUrl };
+        if (!history || !generation) return classification;
+        // The flight owns recording, so a surviving shared consumer is sufficient.
+        return generation.then(async (ticket) => {
+          if (controller.signal.aborted) throw abortError();
+          if (ticket !== undefined) {
+            try {
+              await history.record({ ...classification }, ticket, controller.signal);
+            } catch (error) {
+              console.warn('[PhishGuard] History write failed:', error);
+            }
+          }
+          if (controller.signal.aborted) throw abortError();
+          return classification;
+        });
       })
       .finally(() => {
         if (this.flights.get(origin)?.controller === controller) this.flights.delete(origin);
@@ -69,6 +94,17 @@ export class AnalysisCoordinator {
     const flight: Flight = { controller, promise, consumers: 0 };
     this.flights.set(origin, flight);
     return this.subscribe(origin, flight, 'network', options.signal);
+  }
+
+  private async captureHistoryGeneration(
+    history: AnalysisHistoryRecorder,
+  ): Promise<number | undefined> {
+    try {
+      return await history.begin();
+    } catch (error) {
+      console.warn('[PhishGuard] History consent read failed:', error);
+      return undefined;
+    }
   }
 
   private subscribe(

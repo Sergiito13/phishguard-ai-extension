@@ -8,7 +8,6 @@ import { normalizeOrigin } from '../lib/analysis/normalizeOrigin';
 import type { AnalysisReply } from '../lib/analysis/analysisMessages';
 import { matchesNavigation, parseBoundAnalysisMessage } from '../lib/analysis/analysisContext';
 import { ANALYSIS_PORT, serveAnalysisPort } from '../lib/analysis/analysisPort';
-import type { AnalysisResponse } from '../types/analysis';
 import { AnalysisHistoryService } from '../lib/history/analysisHistoryService';
 import {
   BACKGROUND_ANALYSIS_ENABLED_KEY,
@@ -47,7 +46,8 @@ const MAX_ALERTED_ORIGINS = 100;
 
 export default defineBackground(() => {
   const cache = new SessionCache(browser.storage.session);
-  const coordinator = new AnalysisCoordinator(cache);
+  const history = new AnalysisHistoryService(browser.storage.local);
+  const coordinator = new AnalysisCoordinator(cache, undefined, history);
   const ready = cache.initialize();
   const notifiedOrigins = new Map<string, number>();
   const notifyingOrigins = new Set<string>();
@@ -55,8 +55,6 @@ export default defineBackground(() => {
   const badgeTabIds = new Set<number>();
   const inPageTabIds = new Set<number>();
   const dismissedOnTab = new Map<number, string>();
-
-  const history = new AnalysisHistoryService(browser.storage.local);
 
   function replyToHistoryMutation(operation: () => Promise<void>) {
     return operation().then(
@@ -285,17 +283,6 @@ export default defineBackground(() => {
     }
   }
 
-  async function recordFresh(
-    result: AnalysisResponse,
-    source: string,
-    generation: number | undefined,
-  ): Promise<void> {
-    if (source !== 'network') return;
-    await history.record(result, generation).catch((error: unknown) => {
-      console.warn('[PhishGuard] History write failed:', error);
-    });
-  }
-
   // Never analyze pages unless background analysis was explicitly enabled.
   async function analyzeActiveOrigin(rawUrl: string, tabId: number) {
     const normalized = normalizeOrigin(rawUrl);
@@ -320,13 +307,11 @@ export default defineBackground(() => {
         !(await isStillCurrent(tabId, origin))
       )
         return;
-      const generation = await history.begin();
       if (context.signal.aborted) return;
-      const { result, source } = await coordinator.analyze(origin, { signal: context.signal });
+      const { result } = await coordinator.analyze(origin, { signal: context.signal });
       await cache.flush();
       const latest = await browser.storage.local.get(BACKGROUND_ANALYSIS_ENABLED_KEY);
       if (context.signal.aborted || latest[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true) return;
-      await recordFresh(result, source, generation);
       if (
         !lifecycle.isCurrent(context) ||
         !(await isStillCurrent(tabId, origin)) ||
@@ -406,15 +391,11 @@ export default defineBackground(() => {
       }
       await ready;
       if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
-      const generation = await history.begin();
-      if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
       const { result, source } = await coordinator.analyze(request.origin, {
         forceRefresh: request.forceRefresh,
         signal: controller.signal,
       });
       await cache.flush();
-      if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
-      await recordFresh(result, source, generation);
       if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
       return { ok: true, result, source };
     } catch (error) {

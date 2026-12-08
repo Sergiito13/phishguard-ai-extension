@@ -99,3 +99,26 @@ describe('history storage consistency', () => {
     expect(data[HISTORY_ENTRIES_KEY]).toHaveLength(50);
   });
 });
+
+describe('history recording cancellation', () => {
+  it('skips an already cancelled recording', async () => {
+    const { service, storage } = setup();
+    const generation = await service.begin();
+    const controller = new AbortController();
+    controller.abort();
+    await service.record(result(), generation, controller.signal);
+    expect(storage.set).not.toHaveBeenCalled();
+  });
+
+  it('skips recording when cancelled during a storage read', async () => {
+    const { service, storage } = setup();
+    const generation = await service.begin();
+    const controller = new AbortController();
+    storage.get.mockImplementationOnce(async () => {
+      controller.abort();
+      return { [HISTORY_ENABLED_KEY]: true };
+    });
+    await service.record(result(), generation, controller.signal);
+    expect(storage.set).not.toHaveBeenCalled();
+  });
+});
