@@ -1,30 +1,29 @@
 import { defineConfig } from 'wxt';
+import { enforceOptionalWarningOrigins } from './lib/preferences/manifestPermissions';
 
 export default defineConfig({
   modules: ['@wxt-dev/module-react', '@wxt-dev/auto-icons'],
 
   autoIcons: {
     baseIconPath: 'public/brand/phishguard-app-icon.svg',
-
     sizes: [16, 32, 48, 96, 128],
-
     developmentIndicator: false,
   },
 
   manifest: {
     name: 'PhishGuard AI',
-
     description:
       'Extensión para detectar posibles señales de phishing mediante inteligencia artificial.',
-
     permissions: ['activeTab', 'storage'],
-
-    // Requested only if the user enables background browsing analysis.
     optional_permissions: ['tabs', 'notifications', 'scripting'],
-
     host_permissions: ['http://127.0.0.1:8000/*'],
-
-    // Requested only if the user activates warnings inside web pages.
     optional_host_permissions: ['http://*/*', 'https://*/*'],
+  },
+
+  hooks: {
+    'build:manifestGenerated': (wxt, manifest) => {
+      void wxt;
+      enforceOptionalWarningOrigins(manifest);
+    },
   },
 });
