@@ -91,6 +91,8 @@
     "privacyText": "We currently analyze only the URL origin, not the page content."
   },
   "errors": {
+    "timeout": "The server took too long to respond. Please try again.",
+    "cooldown": "The server is temporarily unavailable. Please try again in a few seconds.",
     "invalidUrl": "The provided URL is invalid.",
     "unsupportedUrl": "Only HTTP and HTTPS URLs can be analyzed.",
     "connection": "Could not connect to FastAPI. Check that the server is running.",
@@ -111,8 +113,18 @@
     "preferences": {
       "title": "Analysis preferences",
       "autoAnalyzeLabel": "Analyze when opening the extension",
-      "autoAnalyzeDescription": "Analyze the active tab’s domain when the popup opens. Does not monitor browsing in the background.",
-      "storageError": "Could not access preference storage. Manual analysis is still available."
+      "autoAnalyzeDescription": "Analyzes the active tab’s domain when the popup opens.",
+      "storageError": "Could not access preference storage. Manual analysis is still available.",
+      "backgroundLabel": "Analyze while browsing",
+      "backgroundDescription": "Analyzes the active tab when you visit or switch websites, without opening the extension. Requires permission to read tab URLs.",
+      "backgroundPermissionDenied": "Tab access was not granted. Background analysis remains disabled.",
+      "threatNotificationsLabel": "Potential phishing notifications",
+      "threatNotificationsDescription": "Show a system alert if background analysis flags a website as potential phishing. Requires permission.",
+      "notificationsPermissionDenied": "Notification permission was not granted.",
+      "inPageLabel": "Warnings inside web pages",
+      "inPageDescription": "Display a visible warning on sites flagged as potential phishing. Requires permission to show warnings on websites.",
+      "inPageRequiresBackground": "Only works when background browsing analysis is enabled.",
+      "inPagePermissionDenied": "Permission to display warnings on websites was denied. Analysis and system notifications will continue to work."
     },
     "api": {
       "title": "Analysis engine",
@@ -128,7 +140,7 @@
     "privacy": {
       "title": "Privacy and security",
       "manualTitle": "You control the analysis",
-      "description": "Analysis starts when you click Analyze URL or, if enabled, when you open the extension. We only send the origin (scheme, hostname and port), never paths, parameters or page content.",
+      "description": "Analysis starts manually, when opening the extension or, if enabled, while browsing. Only the URL origin (scheme, hostname and port) is sent. In-page warnings require additional permission and do not read passwords or page content.",
       "disclaimer": "Experimental model: results do not guarantee that a site is safe.",
       "shortDescription": "Only the URL origin is sent; view details."
     },
@@ -164,5 +176,26 @@
     "disclaimer": "The score is not a phishing probability. A favorable classification does not guarantee a safe website.",
     "storageError": "Unable to access local history. Please try again.",
     "scoreShort": "Score"
+  },
+  "threatAlert": {
+    "title": "⚠ Potential phishing detected",
+    "message": "PhishGuard AI flagged {{hostname}} as potential phishing. The model is experimental. Avoid entering sensitive information."
+  },
+  "inPageAlert": {
+    "eyebrow": "PHISHGUARD AI ALERT",
+    "title": "Potential phishing detected",
+    "description": "The experimental model found patterns consistent with phishing on this domain.",
+    "advice": "Avoid entering passwords, banking details or personal information until you verify this website.",
+    "experimental": "Experimental classification · This does not confirm the site is malicious.",
+    "showDetails": "View details",
+    "hideDetails": "Hide details",
+    "dismiss": "Dismiss warning",
+    "score": "Model score",
+    "model": "Model",
+    "threshold": "Threshold",
+    "calibration": "Calibration",
+    "calibrated": "Calibrated",
+    "uncalibrated": "Uncalibrated",
+    "disclaimer": "This score is not a phishing probability."
   }
 }

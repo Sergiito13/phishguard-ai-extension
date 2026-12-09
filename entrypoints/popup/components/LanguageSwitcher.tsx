@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check } from 'iconoir-react';
 import { useTranslation } from 'react-i18next';
+import { browser } from 'wxt/browser';
 
 import { SUPPORTED_LANGUAGES } from '../../../i18n/languages';
+import { INTERFACE_LANGUAGE_KEY } from '../../../lib/preferences/analysisPreferences';
 
 import '../LanguageSwitcher.css';
 
@@ -12,18 +14,9 @@ export function LanguageSwitcher() {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  // ==========================================
-  // CURRENT LANGUAGE
-  // ==========================================
-
   const currentCode = i18n.resolvedLanguage?.split('-')[0] ?? 'en';
-
   const current =
     SUPPORTED_LANGUAGES.find((language) => language.code === currentCode) ?? SUPPORTED_LANGUAGES[1];
-
-  // ==========================================
-  // CLOSE DROPDOWN
-  // ==========================================
 
   useEffect(() => {
     if (!open) return;
@@ -33,34 +26,28 @@ export function LanguageSwitcher() {
         setOpen(false);
       }
     }
-
     function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setOpen(false);
-      }
+      if (event.key === 'Escape') setOpen(false);
     }
 
     document.addEventListener('pointerdown', handleOutsideClick);
     document.addEventListener('keydown', handleEscape);
-
     return () => {
       document.removeEventListener('pointerdown', handleOutsideClick);
       document.removeEventListener('keydown', handleEscape);
     };
   }, [open]);
 
-  // ==========================================
-  // CHANGE LANGUAGE
-  // ==========================================
-
   async function changeLanguage(language: string) {
     await i18n.changeLanguage(language);
+    // Background notifications also follow an explicitly selected language.
+    try {
+      await browser.storage.local.set({ [INTERFACE_LANGUAGE_KEY]: language });
+    } catch (error) {
+      console.warn('Unable to synchronize notification language', error);
+    }
     setOpen(false);
   }
-
-  // ==========================================
-  // RENDER
-  // ==========================================
 
   return (
     <div className="language-switcher" ref={rootRef}>
@@ -76,7 +63,6 @@ export function LanguageSwitcher() {
       >
         <span className="language-switcher__flag-wrapper">
           <img src={current.flag} alt="" className="language-switcher__button-flag" />
-
           <span className="language-switcher__code" aria-hidden="true">
             {current.shortName}
           </span>
@@ -92,7 +78,6 @@ export function LanguageSwitcher() {
         >
           {SUPPORTED_LANGUAGES.map((language) => {
             const selected = language.code === current.code;
-
             return (
               <button
                 key={language.code}
@@ -102,14 +87,10 @@ export function LanguageSwitcher() {
                   selected ? ' language-switcher__option--active' : ''
                 }`}
                 aria-pressed={selected}
-                onClick={() => {
-                  void changeLanguage(language.code);
-                }}
+                onClick={() => void changeLanguage(language.code)}
               >
                 <img src={language.flag} alt="" className="language-switcher__flag" />
-
                 <span>{language.name}</span>
-
                 {selected && <Check width={15} height={15} strokeWidth={2} />}
               </button>
             );

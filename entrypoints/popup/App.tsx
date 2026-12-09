@@ -26,16 +26,22 @@ type PopupView = 'analysis' | 'settings' | 'history';
 function App() {
   const { t } = useTranslation();
   const website = useActiveTab();
-  const { state: analysis, analyze } = useUrlAnalysis();
-  const { state: preferences, setAutoAnalyzeOnOpen } = useAnalysisPreferences();
+  const { state: analysis, analyze } = useUrlAnalysis(website);
+  const {
+    state: preferences,
+    setAutoAnalyzeOnOpen,
+    setBackgroundAnalysisEnabled,
+    setThreatNotificationsEnabled,
+    setInPageWarningsEnabled,
+  } = useAnalysisPreferences();
   const {
     state: history,
-    recordAnalysis,
+
     setEnabled: setHistoryEnabled,
     removeEntry,
     clearHistory,
   } = useAnalysisHistory();
-  const savedResultRef = useRef<object | null>(null);
+
   const automaticScanDecisionTaken = useRef(false);
   const hasOpenedSettings = useRef(false);
 
@@ -62,17 +68,9 @@ function App() {
       analysis.status === 'idle' &&
       !hasOpenedSettings.current
     ) {
-      void analyze(website.url);
+      void analyze();
     }
   }, [preferences.status, preferences.autoAnalyzeOnOpen, website, analysis.status, analyze]);
-
-  // Record each successful request once (manual or automatic) after a user opt-in.
-  // recordAnalysis checks the latest stored consent before persisting anything.
-  useEffect(() => {
-    if (analysis.status !== 'success' || savedResultRef.current === analysis.result) return;
-    savedResultRef.current = analysis.result;
-    void recordAnalysis(analysis.result);
-  }, [analysis, recordAnalysis]);
 
   const isWebsiteAvailable = website.status === 'ready';
   const isScanning = analysis.status === 'scanning';
@@ -108,7 +106,7 @@ function App() {
   function handleScan() {
     if (website.status !== 'ready' || isScanning) return;
     setResultView('summary');
-    void analyze(website.url);
+    void analyze(true);
   }
 
   function toggleSettings() {
@@ -146,6 +144,9 @@ function App() {
             onBack={() => setPopupView('analysis')}
             preferences={preferences}
             onAutomaticAnalysisChange={setAutoAnalyzeOnOpen}
+            onBackgroundAnalysisChange={setBackgroundAnalysisEnabled}
+            onThreatNotificationsChange={setThreatNotificationsEnabled}
+            onInPageWarningsChange={setInPageWarningsEnabled}
             history={history}
             onHistoryChange={setHistoryEnabled}
             onViewHistory={() => {

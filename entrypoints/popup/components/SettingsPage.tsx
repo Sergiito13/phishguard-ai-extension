@@ -7,11 +7,15 @@ import { useApiHealth } from '../hooks/useApiHealth';
 import type { AnalysisPreferencesState } from '../hooks/useAnalysisPreferences';
 import type { AnalysisHistoryState } from '../hooks/useAnalysisHistory';
 import '../SettingsPage.css';
+import '../BackgroundAnalysis.css';
 
 interface SettingsPageProps {
   onBack: () => void;
   preferences: AnalysisPreferencesState;
   onAutomaticAnalysisChange: (enabled: boolean) => Promise<void>;
+  onBackgroundAnalysisChange: (enabled: boolean) => Promise<void>;
+  onThreatNotificationsChange: (enabled: boolean) => Promise<void>;
+  onInPageWarningsChange: (enabled: boolean) => Promise<void>;
   history: AnalysisHistoryState;
   onHistoryChange: (enabled: boolean) => Promise<void>;
   onViewHistory: () => void;
@@ -24,6 +28,9 @@ export function SettingsPage({
   onBack,
   preferences,
   onAutomaticAnalysisChange,
+  onBackgroundAnalysisChange,
+  onThreatNotificationsChange,
+  onInPageWarningsChange,
   history,
   onHistoryChange,
   onViewHistory,
@@ -79,6 +86,81 @@ export function SettingsPage({
           </div>
           <div className="settings-page__preference settings-page__preference--divider">
             <div className="settings-page__preference-copy">
+              <strong>{t('settings.preferences.backgroundLabel')}</strong>
+              <p id="settings-background-analysis-description">
+                {t('settings.preferences.backgroundDescription')}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              className="settings-page__switch"
+              aria-label={t('settings.preferences.backgroundLabel')}
+              aria-describedby="settings-background-analysis-description"
+              aria-checked={preferences.backgroundAnalysisEnabled}
+              aria-busy={preferences.status === 'saving'}
+              disabled={preferences.status !== 'ready'}
+              onClick={() =>
+                void onBackgroundAnalysisChange(!preferences.backgroundAnalysisEnabled)
+              }
+            >
+              <span className="settings-page__switch-knob" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="settings-page__preference settings-page__preference--divider">
+            <div className="settings-page__preference-copy">
+              <strong>{t('settings.preferences.threatNotificationsLabel')}</strong>
+              <p id="settings-threat-notifications-description">
+                {t('settings.preferences.threatNotificationsDescription')}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              className="settings-page__switch"
+              aria-label={t('settings.preferences.threatNotificationsLabel')}
+              aria-describedby="settings-threat-notifications-description"
+              aria-checked={preferences.threatNotificationsEnabled}
+              aria-busy={preferences.status === 'saving'}
+              disabled={
+                preferences.status !== 'ready' ||
+                (!preferences.backgroundAnalysisEnabled && !preferences.threatNotificationsEnabled)
+              }
+              onClick={() =>
+                void onThreatNotificationsChange(!preferences.threatNotificationsEnabled)
+              }
+            >
+              <span className="settings-page__switch-knob" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="settings-page__preference settings-page__preference--divider">
+            <div className="settings-page__preference-copy">
+              <strong>{t('settings.preferences.inPageLabel')}</strong>
+              <p id="settings-inpage-warning-description">
+                {t('settings.preferences.inPageDescription')}
+              </p>
+              {!preferences.backgroundAnalysisEnabled && (
+                <p className="settings-page__muted">
+                  {t('settings.preferences.inPageRequiresBackground')}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              role="switch"
+              className="settings-page__switch"
+              aria-label={t('settings.preferences.inPageLabel')}
+              aria-describedby="settings-inpage-warning-description"
+              aria-checked={preferences.inPageWarningsEnabled}
+              aria-busy={preferences.status === 'saving'}
+              disabled={preferences.status !== 'ready'}
+              onClick={() => void onInPageWarningsChange(!preferences.inPageWarningsEnabled)}
+            >
+              <span className="settings-page__switch-knob" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="settings-page__preference settings-page__preference--divider">
+            <div className="settings-page__preference-copy">
               <strong>{t('settings.history.label')}</strong>
               <p id="settings-history-description">{t('settings.history.description')}</p>
               <button type="button" className="settings-page__history-open" onClick={onViewHistory}>
@@ -101,6 +183,21 @@ export function SettingsPage({
             </button>
           </div>
         </div>
+        {preferences.inPagePermissionDenied && (
+          <p className="settings-page__permission-note" role="alert">
+            {t('settings.preferences.inPagePermissionDenied')}
+          </p>
+        )}
+        {preferences.permissionDenied && (
+          <p className="settings-page__permission-note" role="alert">
+            {t('settings.preferences.backgroundPermissionDenied')}
+          </p>
+        )}
+        {preferences.notificationsPermissionDenied && (
+          <p className="settings-page__permission-note" role="alert">
+            {t('settings.preferences.notificationsPermissionDenied')}
+          </p>
+        )}
         {history.error && (
           <p className="settings-page__preference-error" role="alert">
             {t('history.storageError')}
