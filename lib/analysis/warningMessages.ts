@@ -1,4 +1,5 @@
 import { normalizeOrigin } from './normalizeOrigin';
+import { isWarningId } from './warningDismissal';
 
 const TEXT_KEYS = [
   'eyebrow',
@@ -22,6 +23,7 @@ type WarningTexts = Record<(typeof TEXT_KEYS)[number], string>;
 
 export interface WarningPayload {
   origin: string;
+  warningId: string;
   hostname: string;
   score: number | null;
   threshold: number | null;
@@ -109,7 +111,7 @@ export function parseWarningMessage(
   }
   if (message.type !== 'phishguard:warning-show') return;
   const data = record(message.payload);
-  if (!data || typeof data.origin !== 'string') return;
+  if (!data || typeof data.origin !== 'string' || !isWarningId(data.warningId)) return;
   const normalized = normalizeOrigin(data.origin);
   if (
     !normalized.ok ||
@@ -136,6 +138,7 @@ export function parseWarningMessage(
     type: message.type,
     payload: {
       origin: normalized.origin,
+      warningId: data.warningId,
       hostname: normalized.hostname,
       score: data.score,
       threshold: data.threshold,

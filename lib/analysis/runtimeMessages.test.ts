@@ -43,15 +43,24 @@ describe('runtime message validation', () => {
     expect(parseRuntimeMessage(message)).toEqual({ kind: 'history', request: undefined });
   });
 
-  it('accepts a warning dismissal with a string origin', () => {
+  const warningId = '01234567-89ab-4cde-8f01-23456789abcd';
+  it('accepts a warning dismissal with a canonical origin and valid ID', () => {
     expect(
-      parseRuntimeMessage({ type: 'phishguard:warning-dismiss', origin: 'https://example.com' }),
-    ).toEqual({ kind: 'warning-dismiss', origin: 'https://example.com' });
+      parseRuntimeMessage({
+        type: 'phishguard:warning-dismiss',
+        origin: 'https://example.com',
+        warningId,
+      }),
+    ).toEqual({ kind: 'warning-dismiss', origin: 'https://example.com', warningId });
   });
 
   it.each([
     { type: 'phishguard:warning-dismiss' },
-    { type: 'phishguard:warning-dismiss', origin: {} },
+    { type: 'phishguard:warning-dismiss', origin: {}, warningId },
+    { type: 'phishguard:warning-dismiss', origin: 'https://example.com' },
+    { type: 'phishguard:warning-dismiss', origin: 'https://example.com', warningId: 'bad' },
+    { type: 'phishguard:warning-dismiss', origin: 'https://example.com/path', warningId },
+    { type: 'phishguard:warning-dismiss', origin: 'file:///tmp/test', warningId },
     { type: 'phishguard:warning-show' },
     { type: 'phishguard:warning-hide' },
     { type: 'phishguard:analysis:request' },

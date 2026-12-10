@@ -1,3 +1,6 @@
+import { normalizeOrigin } from './normalizeOrigin';
+import { isWarningId, type WarningIdentity } from './warningDismissal';
+
 export type HistoryRequest =
   | { type: 'phishguard:history:enable'; enabled: boolean }
   | { type: 'phishguard:history:remove'; id: string }
@@ -5,7 +8,7 @@ export type HistoryRequest =
 
 export type RuntimeMessage =
   | { kind: 'history'; request: HistoryRequest | undefined }
-  | { kind: 'warning-dismiss'; origin: string };
+  | ({ kind: 'warning-dismiss' } & WarningIdentity);
 
 /** Validate untrusted message data before dispatching to any handler. */
 export function parseRuntimeMessage(value: unknown): RuntimeMessage | undefined {
@@ -31,7 +34,13 @@ export function parseRuntimeMessage(value: unknown): RuntimeMessage | undefined 
     return { kind: 'history', request };
   }
 
-  if (type === 'phishguard:warning-dismiss' && typeof data.origin === 'string') {
-    return { kind: 'warning-dismiss', origin: data.origin };
+  if (
+    type === 'phishguard:warning-dismiss' &&
+    typeof data.origin === 'string' &&
+    isWarningId(data.warningId)
+  ) {
+    const normalized = normalizeOrigin(data.origin);
+    if (!normalized.ok || normalized.origin !== data.origin) return;
+    return { kind: 'warning-dismiss', origin: normalized.origin, warningId: data.warningId };
   }
 }

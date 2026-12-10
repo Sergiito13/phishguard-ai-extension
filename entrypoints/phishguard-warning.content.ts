@@ -203,10 +203,15 @@ export default defineContentScript({
         detailsButton.textContent = expanded ? data.texts.hideDetails : data.texts.showDetails;
         detailsButton.setAttribute('aria-expanded', String(expanded));
       });
-      dismissButton.addEventListener('click', () => {
+      dismissButton.addEventListener('click', (event) => {
+        if (!event.isTrusted || host !== root) return;
         close();
         void browser.runtime
-          .sendMessage({ type: 'phishguard:warning-dismiss', origin: data.origin })
+          .sendMessage({
+            type: 'phishguard:warning-dismiss',
+            origin: data.origin,
+            warningId: data.warningId,
+          })
           .catch(() => undefined);
       });
 

@@ -16,6 +16,7 @@ const firefoxRoot = 'moz-extension://internal-id/';
 const firefoxPage = `${firefoxRoot}_generated_background_page.html`;
 const payload: WarningPayload = {
   origin,
+  warningId: '01234567-89ab-4cde-8f01-23456789abcd',
   hostname: 'example.com',
   score: 0.75,
   threshold: 0.5,
@@ -30,6 +31,8 @@ const invalidPayloads: [string, unknown][] = [
   ['null', null],
   ['array', []],
   ['missing fields', {}],
+  ['missing warning ID', { ...payload, warningId: undefined }],
+  ['malformed warning ID', { ...payload, warningId: 'not-a-uuid' }],
   ['wrong origin', { ...payload, origin: 'https://other.example' }],
   ['noncanonical origin', { ...payload, origin: `${origin}/` }],
   ['unsupported protocol', { ...payload, origin: 'file:///tmp/test' }],
