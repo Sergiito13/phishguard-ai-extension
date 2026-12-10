@@ -57,3 +57,6 @@ jobs:
 
       - name: Validate production manifests
         run: bun scripts/validate-manifests.mjs
+
+      - name: Validate optimized static assets
+        run: bun run assets:validate

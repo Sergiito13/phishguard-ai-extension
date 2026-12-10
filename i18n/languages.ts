@@ -1,5 +1,7 @@
-import spanishFlag from 'flag-icons/flags/4x3/es.svg?url';
 import britishFlag from 'flag-icons/flags/4x3/gb.svg?url';
+
+// Generated from the original flag-icons SVG; served locally by the extension.
+const spanishFlag = '/flags/es.png';
 
 export const SUPPORTED_LANGUAGES = [
   { code: 'es', name: 'Español', shortName: 'ES', flag: spanishFlag },
