@@ -8,6 +8,7 @@ import { normalizeOrigin } from '../lib/analysis/normalizeOrigin';
 import type { AnalysisReply } from '../lib/analysis/analysisMessages';
 import { matchesNavigation, parseBoundAnalysisMessage } from '../lib/analysis/analysisContext';
 import { ANALYSIS_PORT, serveAnalysisPort } from '../lib/analysis/analysisPort';
+import { parseRuntimeMessage } from '../lib/analysis/runtimeMessages';
 import { AnalysisHistoryService } from '../lib/history/analysisHistoryService';
 import {
   BACKGROUND_ANALYSIS_ENABLED_KEY,
@@ -472,44 +473,32 @@ export default defineBackground(() => {
   });
 
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
-    if (!message || typeof message !== 'object') return;
-    const data = message as {
-      type?: string;
-      origin?: unknown;
-
-      enabled?: unknown;
-      id?: unknown;
-    };
+    const data = parseRuntimeMessage(message);
+    if (!data) return;
 
     // Only the extension popup may request history writes, never content scripts.
-    if (data.type?.startsWith('phishguard:history:')) {
+    if (data.kind === 'history') {
       if (sender.tab !== undefined || sender.url !== browser.runtime.getURL('/popup.html')) {
         sendResponse({ ok: false });
         return false;
       }
 
-      let mutation: (() => Promise<void>) | undefined;
-      switch (data.type) {
+      const request = data.request;
+      if (!request) {
+        sendResponse({ ok: false });
+        return false;
+      }
+      let mutation: () => Promise<void>;
+      switch (request.type) {
         case 'phishguard:history:enable':
-          if (typeof data.enabled === 'boolean') {
-            const enabled = data.enabled;
-            mutation = () => history.setEnabled(enabled);
-          }
+          mutation = () => history.setEnabled(request.enabled);
           break;
-        case 'phishguard:history:remove': {
-          const id = data.id;
-          if (typeof id === 'string') {
-            mutation = () => history.remove(id);
-          }
+        case 'phishguard:history:remove':
+          mutation = () => history.remove(request.id);
           break;
-        }
         case 'phishguard:history:clear':
           mutation = () => history.clear();
           break;
-      }
-      if (!mutation) {
-        sendResponse({ ok: false });
-        return false;
       }
 
       // WXT's browser API uses native Chrome APIs (no Promise-based message
@@ -519,8 +508,7 @@ export default defineBackground(() => {
       return true;
     }
 
-    if (data.type !== 'phishguard:warning-dismiss') return;
-    if (sender.tab?.id === undefined || typeof data.origin !== 'string') return;
+    if (sender.tab?.id === undefined) return;
     const tabId = sender.tab.id;
     // Do not accept dismissal requests for another origin or another tab.
     if (sender.tab.url) {
