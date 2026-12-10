@@ -19,7 +19,8 @@
     "postinstall": "wxt prepare",
     "test": "vitest",
     "test:run": "vitest run",
-    "test:watch": "vitest --watch"
+    "test:watch": "vitest --watch",
+    "benchmark": "bun benchmarks/run.ts"
   },
   "dependencies": {
     "@fontsource/geist-sans": "^5.3.0",
