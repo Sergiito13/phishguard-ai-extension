@@ -4,13 +4,18 @@ import { browser } from 'wxt/browser';
 import {
   HISTORY_ENABLED_KEY,
   HISTORY_ENTRIES_KEY,
-  readHistoryData,
+  parseHistoryEntries,
+  type AnalysisHistoryEntry,
 } from '../../../lib/history/analysisHistory';
-import type { AnalysisHistoryEntry } from '../../../lib/history/analysisHistory';
 import { HistorySynchronization } from '../../../lib/history/analysisHistorySync';
+import {
+  matchesHistoryContext,
+  type HistoryCommand,
+  type HistoryContext,
+} from '../../../lib/history/historyAccess';
 
 export interface AnalysisHistoryState {
-  status: 'loading' | 'ready' | 'error';
+  status: 'loading' | 'ready' | 'error' | 'unavailable';
   enabled: boolean;
   entries: AnalysisHistoryEntry[];
   busy: boolean;
@@ -24,76 +29,138 @@ const initialState: AnalysisHistoryState = {
   busy: false,
   error: false,
 };
+const unavailableState: AnalysisHistoryState = { ...initialState, status: 'unavailable' };
 
-type HistoryMessage =
-  | { type: 'phishguard:history:enable'; enabled: boolean }
-  | { type: 'phishguard:history:remove'; id: string }
-  | { type: 'phishguard:history:clear' };
+type HistorySession = {
+  context: HistoryContext;
+  sync: HistorySynchronization;
+  pending: number;
+  queue: Promise<void>;
+  update: (fn: (previous: AnalysisHistoryState) => AnalysisHistoryState) => void;
+};
 
-async function sendHistoryRequest(message: HistoryMessage): Promise<void> {
-  const response: unknown = await browser.runtime.sendMessage(message);
-  if (!response || typeof response !== 'object' || (response as { ok?: unknown }).ok !== true) {
-    throw new Error('Unable to update local analysis history');
+async function ensureCurrentContext(context: HistoryContext) {
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  if (!matchesHistoryContext(context, tab, browser.extension.inIncognitoContext)) {
+    throw new Error('History context unavailable');
   }
 }
 
-export function useAnalysisHistory() {
-  const [state, setState] = useState<AnalysisHistoryState>(initialState);
-  const syncRef = useRef<HistorySynchronization | null>(null);
-  const pendingRef = useRef(0);
-  const queueRef = useRef<Promise<void>>(Promise.resolve());
+async function sendHistoryRequest(
+  context: HistoryContext,
+  command: HistoryCommand,
+  current: () => boolean,
+): Promise<Record<string, unknown>> {
+  await ensureCurrentContext(context);
+  if (!current()) throw new Error('History session ended');
+  const response: unknown = await browser.runtime.sendMessage({ ...command, context });
+  await ensureCurrentContext(context);
+  if (!current() || !response || typeof response !== 'object' || Array.isArray(response)) {
+    throw new Error('History request rejected');
+  }
+  const reply = response as Record<string, unknown>;
+  if (reply.ok !== true) throw new Error('History request rejected');
+  return reply;
+}
+
+export function useAnalysisHistory(context: HistoryContext | undefined) {
+  const [snapshot, setSnapshot] = useState<{
+    context: HistoryContext;
+    state: AnalysisHistoryState;
+  }>();
+  const sessionRef = useRef<HistorySession | null>(null);
+  // Never expose an earlier tab's snapshot, even before effect cleanup runs.
+  const state = !context
+    ? unavailableState
+    : snapshot?.context === context
+      ? snapshot.state
+      : initialState;
 
   useEffect(() => {
+    if (!context) return;
+    const update: HistorySession['update'] = (fn) => {
+      setSnapshot((previous) => ({
+        context,
+        state: fn(previous?.context === context ? previous.state : initialState),
+      }));
+    };
     const sync = new HistorySynchronization(
-      readHistoryData,
-      ({ enabled, entries }) => {
-        setState((previous) => ({ ...previous, status: 'ready', enabled, entries }));
+      async () => {
+        const reply = await sendHistoryRequest(
+          context,
+          { type: 'phishguard:history:read' },
+          current,
+        );
+        const value = reply.history;
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+          throw new Error('Invalid history response');
+        }
+        const data = value as Record<string, unknown>;
+        if (typeof data.enabled !== 'boolean' || !Array.isArray(data.entries)) {
+          throw new Error('Invalid history response');
+        }
+        return { enabled: data.enabled, entries: parseHistoryEntries(data.entries) };
       },
-      (error) => {
-        console.error('Unable to load local analysis history', error);
-        setState((previous) => ({ ...previous, status: 'error', error: true }));
+      ({ enabled, entries }) => {
+        if (current())
+          update((previous) => ({ ...previous, status: 'ready', enabled, entries, error: false }));
+      },
+      () => {
+        if (current())
+          update((previous) => ({
+            ...initialState,
+            status: 'error',
+            busy: previous.busy,
+            error: true,
+          }));
       },
     );
-    syncRef.current = sync;
+    const session: HistorySession = { context, sync, pending: 0, queue: Promise.resolve(), update };
+    function current() {
+      return sessionRef.current === session;
+    }
+    sessionRef.current = session;
     const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
       if (area !== 'local') return;
       if (changes[HISTORY_ENTRIES_KEY] || changes[HISTORY_ENABLED_KEY]) void sync.refresh();
     };
-    // Subscribe before the first read so an intervening change invalidates it.
+    // Private and unknown contexts never subscribe or request history.
     browser.storage.onChanged.addListener(onChanged);
     void sync.refresh();
     return () => {
       browser.storage.onChanged.removeListener(onChanged);
       sync.dispose();
-      if (syncRef.current === sync) syncRef.current = null;
+      if (current()) sessionRef.current = null;
     };
-  }, []);
+  }, [context]);
 
-  const mutate = useCallback((message: HistoryMessage): Promise<void> => {
-    const sync = syncRef.current;
-    if (!sync) return Promise.resolve();
-    pendingRef.current++;
-    setState((previous) => ({ ...previous, busy: true, error: false }));
-    const next = queueRef.current.then(async () => {
-      try {
-        await sendHistoryRequest(message);
-        if (syncRef.current === sync) await sync.refresh();
-      } catch (error) {
-        console.error('Unable to update history', error);
-        if (syncRef.current === sync) {
-          await sync.refresh();
-          if (syncRef.current === sync) setState((previous) => ({ ...previous, error: true }));
+  const mutate = useCallback(
+    (command: HistoryCommand): Promise<void> => {
+      const session = sessionRef.current;
+      if (!context || session?.context !== context) return Promise.resolve();
+      const current = () => sessionRef.current === session;
+      session.pending++;
+      session.update((previous) => ({ ...previous, busy: true, error: false }));
+      const next = session.queue.then(async () => {
+        if (!current()) return;
+        try {
+          await sendHistoryRequest(context, command, current);
+          if (current()) await session.sync.refresh();
+        } catch {
+          if (current()) {
+            await session.sync.refresh();
+            if (current()) session.update((previous) => ({ ...previous, error: true }));
+          }
+        } finally {
+          session.pending--;
+          if (current()) session.update((previous) => ({ ...previous, busy: session.pending > 0 }));
         }
-      } finally {
-        pendingRef.current--;
-        if (syncRef.current === sync) {
-          setState((previous) => ({ ...previous, busy: pendingRef.current > 0 }));
-        }
-      }
-    });
-    queueRef.current = next.catch(() => undefined);
-    return next;
-  }, []);
+      });
+      session.queue = next.catch(() => undefined);
+      return next;
+    },
+    [context],
+  );
 
   const setEnabled = useCallback(
     (enabled: boolean) => mutate({ type: 'phishguard:history:enable', enabled }),

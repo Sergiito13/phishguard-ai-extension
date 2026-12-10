@@ -8,7 +8,11 @@ import { normalizeOrigin } from '../lib/analysis/normalizeOrigin';
 import type { AnalysisReply } from '../lib/analysis/analysisMessages';
 import { matchesNavigation, parseBoundAnalysisMessage } from '../lib/analysis/analysisContext';
 import { ANALYSIS_PORT, serveAnalysisPort } from '../lib/analysis/analysisPort';
+import { parseRuntimeMessage } from '../lib/analysis/runtimeMessages';
+import { WarningRegistry, getDismissalTabId } from '../lib/analysis/warningDismissal';
 import { AnalysisHistoryService } from '../lib/history/analysisHistoryService';
+import { readHistoryData } from '../lib/history/analysisHistory';
+import { handleHistoryRequest } from '../lib/history/historyAccess';
 import {
   BACKGROUND_ANALYSIS_ENABLED_KEY,
   THREAT_NOTIFICATIONS_ENABLED_KEY,
@@ -53,18 +57,8 @@ export default defineBackground(() => {
   const notifyingOrigins = new Set<string>();
   const lifecycle = new AnalysisLifecycle();
   const badgeTabIds = new Set<number>();
-  const inPageTabIds = new Set<number>();
+  const activeWarnings = new WarningRegistry();
   const dismissedOnTab = new Map<number, string>();
-
-  function replyToHistoryMutation(operation: () => Promise<void>) {
-    return operation().then(
-      () => ({ ok: true }),
-      (error: unknown) => {
-        console.error('[PhishGuard] History request failed:', error);
-        return { ok: false };
-      },
-    );
-  }
 
   function wasRecentlyNotified(origin: string) {
     const expiry = notifiedOrigins.get(origin);
@@ -111,18 +105,16 @@ export default defineBackground(() => {
   }
 
   async function hideWarning(tabId: number) {
-    inPageTabIds.delete(tabId);
+    activeWarnings.revoke(tabId);
     try {
-      await browser.tabs.sendMessage(tabId, { type: 'phishguard:warning-hide' });
+      await browser.tabs.sendMessage(tabId, { type: 'phishguard:warning-hide' }, { frameId: 0 });
     } catch {
       // The script may be absent, or the tab may have navigated away.
     }
   }
 
   function hideAllWarnings() {
-    const tabIds = [...inPageTabIds];
-    inPageTabIds.clear();
-    void Promise.all(tabIds.map((id) => hideWarning(id)));
+    void Promise.all(activeWarnings.tabIds().map((id) => hideWarning(id)));
   }
 
   function currentWarningMessages() {
@@ -184,20 +176,31 @@ export default defineBackground(() => {
         dismissedOnTab.get(tabId) === origin
       )
         return;
-      await browser.tabs.sendMessage(tabId, {
-        type: 'phishguard:warning-show',
-        payload: {
-          origin,
-          hostname: new URL(origin).hostname,
-          score: cached.score ?? null,
-          threshold: cached.threshold ?? null,
-          modelVersion: cached.modelVersion ?? null,
-          calibrated: cached.calibrated ?? false,
-          texts,
-          language: browser.i18n.getUILanguage(),
-        },
-      });
-      inPageTabIds.add(tabId);
+      // Register before sending: the user may dismiss before sendMessage settles.
+      const warning = activeWarnings.issue(tabId, origin);
+      try {
+        await browser.tabs.sendMessage(
+          tabId,
+          {
+            type: 'phishguard:warning-show',
+            payload: {
+              ...warning,
+              hostname: new URL(origin).hostname,
+              score: cached.score ?? null,
+              threshold: cached.threshold ?? null,
+              modelVersion: cached.modelVersion ?? null,
+              calibrated: cached.calibrated ?? false,
+              texts,
+              language: browser.i18n.getUILanguage(),
+            },
+          },
+          { frameId: 0 },
+        );
+      } catch (error) {
+        // A late failure must not revoke a replacement warning.
+        activeWarnings.revoke(tabId, warning);
+        throw error;
+      }
     } catch (error) {
       // E.g. DNS error pages, browser internal pages, sites where injection is blocked.
       console.debug('[PhishGuard] In-page warning not available:', error);
@@ -214,7 +217,7 @@ export default defineBackground(() => {
   async function isStillCurrent(tabId: number, origin: string) {
     try {
       const tab = await browser.tabs.get(tabId);
-      if (!tab.active || tab.incognito || !tab.url) return false;
+      if (!tab.active || tab.incognito || !tab.url || tab.status === 'loading') return false;
       const current = new URL(tab.url);
       return current.origin === origin;
     } catch {
@@ -430,7 +433,12 @@ export default defineBackground(() => {
       }
       void hideWarning(tabId);
       void setTabBadge(tabId, false);
-      if (tab.active) void analyzeActiveOrigin(changeInfo.url, tabId);
+      if (tab.active && tab.status !== 'loading') void analyzeActiveOrigin(changeInfo.url, tabId);
+    } else if (changeInfo.status === 'loading') {
+      // Reloads can replace a document without changing its URL.
+      lifecycle.cancel(tabId);
+      void hideWarning(tabId);
+      void setTabBadge(tabId, false);
     } else if (changeInfo.status === 'complete' && tab.active && tab.url) {
       void analyzeActiveOrigin(tab.url, tabId);
     }
@@ -455,7 +463,7 @@ export default defineBackground(() => {
   browser.tabs.onRemoved.addListener((tabId) => {
     lifecycle.cancel(tabId);
     badgeTabIds.delete(tabId);
-    inPageTabIds.delete(tabId);
+    activeWarnings.revoke(tabId);
     dismissedOnTab.delete(tabId);
   });
 
@@ -472,66 +480,47 @@ export default defineBackground(() => {
   });
 
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
-    if (!message || typeof message !== 'object') return;
-    const data = message as {
-      type?: string;
-      origin?: unknown;
+    const data = parseRuntimeMessage(message);
+    if (!data) return;
 
-      enabled?: unknown;
-      id?: unknown;
-    };
-
-    // Only the extension popup may request history writes, never content scripts.
-    if (data.type?.startsWith('phishguard:history:')) {
-      if (sender.tab !== undefined || sender.url !== browser.runtime.getURL('/popup.html')) {
+    // Authorize both reads and mutations against the current regular tab.
+    if (data.kind === 'history') {
+      if (!data.request) {
         sendResponse({ ok: false });
         return false;
       }
-
-      let mutation: (() => Promise<void>) | undefined;
-      switch (data.type) {
-        case 'phishguard:history:enable':
-          if (typeof data.enabled === 'boolean') {
-            const enabled = data.enabled;
-            mutation = () => history.setEnabled(enabled);
-          }
-          break;
-        case 'phishguard:history:remove': {
-          const id = data.id;
-          if (typeof id === 'string') {
-            mutation = () => history.remove(id);
-          }
-          break;
-        }
-        case 'phishguard:history:clear':
-          mutation = () => history.clear();
-          break;
-      }
-      if (!mutation) {
-        sendResponse({ ok: false });
-        return false;
-      }
-
-      // WXT's browser API uses native Chrome APIs (no Promise-based message
-      // polyfill). Returning true keeps the response channel open in Chrome MV3
-      // and Firefox MV2 until sendResponse is called.
-      void replyToHistoryMutation(mutation).then(sendResponse);
+      void handleHistoryRequest(
+        data.request,
+        sender,
+        browser.runtime.id,
+        browser.runtime.getURL('/popup.html'),
+        async () => {
+          const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
+          return tab;
+        },
+        {
+          read: readHistoryData,
+          setEnabled: (enabled) => history.setEnabled(enabled),
+          remove: (id) => history.remove(id),
+          clear: () => history.clear(),
+        },
+      ).then(sendResponse);
+      // Keep the native response channel open in Chrome MV3 and Firefox MV2.
       return true;
     }
 
-    if (data.type !== 'phishguard:warning-dismiss') return;
-    if (sender.tab?.id === undefined || typeof data.origin !== 'string') return;
-    const tabId = sender.tab.id;
-    // Do not accept dismissal requests for another origin or another tab.
-    if (sender.tab.url) {
-      try {
-        if (new URL(sender.tab.url).origin !== data.origin) return;
-      } catch {
-        return;
-      }
-    }
-    dismissedOnTab.set(tabId, data.origin);
-    void hideWarning(tabId);
+    const tabId = getDismissalTabId(sender, browser.runtime.id);
+    if (tabId === undefined) return;
+    void browser.tabs.get(tabId).then(
+      (tab) => {
+        // Check the latest registration after the asynchronous browser lookup.
+        if (!activeWarnings.consume(data, sender, browser.runtime.id, tab)) return;
+        dismissedOnTab.set(tabId, data.origin);
+        // The content script already closed this exact warning. Do not send an
+        // unscoped hide command that could close a newer warning.
+      },
+      () => undefined,
+    );
   });
 
   browser.storage.onChanged.addListener((changes, area) => {

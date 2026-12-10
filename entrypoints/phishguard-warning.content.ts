@@ -1,4 +1,10 @@
 import { browser } from 'wxt/browser';
+import {
+  isWarningSender,
+  parseWarningMessage,
+  warningBackgroundUrls,
+  type WarningPayload,
+} from '../lib/analysis/warningMessages';
 
 // Built as an executable WXT entrypoint, but NOT automatically injected everywhere.
 // Background loads it only after a phishing classification and explicit user consent.
@@ -7,37 +13,6 @@ export default defineContentScript({
   registration: 'runtime',
 
   main() {
-    type WarningTexts = {
-      eyebrow: string;
-      title: string;
-      description: string;
-      advice: string;
-      experimental: string;
-      showDetails: string;
-      hideDetails: string;
-      dismiss: string;
-      score: string;
-      model: string;
-      threshold: string;
-      calibration: string;
-      calibrated: string;
-      uncalibrated: string;
-      disclaimer: string;
-    };
-    type WarningPayload = {
-      origin: string;
-      hostname: string;
-      score: number | null;
-      threshold: number | null;
-      modelVersion: string | null;
-      calibrated: boolean;
-      language: string;
-      texts: WarningTexts;
-    };
-    type WarningMessage =
-      | { type: 'phishguard:warning-show'; payload: WarningPayload }
-      | { type: 'phishguard:warning-hide' };
-
     const windowState = globalThis as typeof globalThis & {
       __phishguardWarningScriptInstalled?: boolean;
     };
@@ -228,10 +203,15 @@ export default defineContentScript({
         detailsButton.textContent = expanded ? data.texts.hideDetails : data.texts.showDetails;
         detailsButton.setAttribute('aria-expanded', String(expanded));
       });
-      dismissButton.addEventListener('click', () => {
+      dismissButton.addEventListener('click', (event) => {
+        if (!event.isTrusted || host !== root) return;
         close();
         void browser.runtime
-          .sendMessage({ type: 'phishguard:warning-dismiss', origin: data.origin })
+          .sendMessage({
+            type: 'phishguard:warning-dismiss',
+            origin: data.origin,
+            warningId: data.warningId,
+          })
           .catch(() => undefined);
       });
 
@@ -241,13 +221,18 @@ export default defineContentScript({
       (document.body ?? document.documentElement).append(root);
     }
 
-    browser.runtime.onMessage.addListener((message: unknown) => {
-      if (!message || typeof message !== 'object') return;
-      const data = message as Partial<WarningMessage>;
+    const backgroundUrls = warningBackgroundUrls(
+      browser.runtime.getURL('/'),
+      browser.runtime.getManifest().background,
+    );
+    browser.runtime.onMessage.addListener((message: unknown, sender) => {
+      if (!isWarningSender(sender, browser.runtime.id, backgroundUrls)) return;
+      const data = parseWarningMessage(message, location.origin);
+      if (!data) return;
       if (data.type === 'phishguard:warning-hide') {
         close();
-      } else if (data.type === 'phishguard:warning-show' && 'payload' in data && data.payload) {
-        show(data.payload as WarningPayload);
+      } else {
+        show(data.payload);
       }
     });
   },

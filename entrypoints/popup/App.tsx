@@ -36,11 +36,10 @@ function App() {
   } = useAnalysisPreferences();
   const {
     state: history,
-
     setEnabled: setHistoryEnabled,
     removeEntry,
     clearHistory,
-  } = useAnalysisHistory();
+  } = useAnalysisHistory(website.historyContext);
 
   const automaticScanDecisionTaken = useRef(false);
   const hasOpenedSettings = useRef(false);
@@ -79,7 +78,8 @@ function App() {
   const hasResult = result !== null;
   const isDetailsView = hasResult && resultView === 'details';
   const isSettingsView = popupView === 'settings';
-  const isHistoryView = popupView === 'history';
+  const historyAvailable = history.status !== 'unavailable';
+  const isHistoryView = popupView === 'history' && historyAvailable;
 
   let scanStatus: ScanStatusType = 'idle';
   if (website.status === 'loading') scanStatus = 'loading';
@@ -115,6 +115,7 @@ function App() {
   }
 
   function toggleHistory() {
+    if (!historyAvailable) return;
     hasOpenedSettings.current = true;
     setPopupView((current) => (current === 'history' ? 'analysis' : 'history'));
   }
@@ -135,6 +136,7 @@ function App() {
         isSettingsOpen={isSettingsView}
         onSettingsClick={toggleSettings}
         isHistoryOpen={isHistoryView}
+        historyAvailable={historyAvailable}
         onHistoryClick={toggleHistory}
       />
 
@@ -150,6 +152,7 @@ function App() {
             history={history}
             onHistoryChange={setHistoryEnabled}
             onViewHistory={() => {
+              if (!historyAvailable) return;
               hasOpenedSettings.current = true;
               setPopupView('history');
             }}

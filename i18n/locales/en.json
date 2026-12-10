@@ -152,7 +152,8 @@
     "history": {
       "label": "Save analysis history",
       "description": "Store up to 50 analyses in this browser. Off by default.",
-      "open": "View history"
+      "open": "View history",
+      "unavailable": "History is only available in a verified regular browsing window."
     }
   },
   "history": {
