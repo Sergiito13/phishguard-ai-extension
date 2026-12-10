@@ -24,13 +24,16 @@ describe('runtime message validation', () => {
     },
   );
 
+  const context = { tabId: 1, windowId: 2 };
   it.each([
     { type: 'phishguard:history:enable', enabled: true },
     { type: 'phishguard:history:enable', enabled: false },
     { type: 'phishguard:history:remove', id: 'entry-1' },
     { type: 'phishguard:history:clear' },
+    { type: 'phishguard:history:read' },
   ])('accepts valid history request %#', (message) => {
-    expect(parseRuntimeMessage(message)).toEqual({ kind: 'history', request: message });
+    const bound = { ...message, context };
+    expect(parseRuntimeMessage(bound)).toEqual({ kind: 'history', request: bound });
   });
 
   it.each([
@@ -40,7 +43,24 @@ describe('runtime message validation', () => {
     { type: 'phishguard:history:remove', id: 123 },
     { type: 'phishguard:history:unknown' },
   ])('rejects invalid history request %#', (message) => {
-    expect(parseRuntimeMessage(message)).toEqual({ kind: 'history', request: undefined });
+    expect(parseRuntimeMessage({ ...message, context })).toEqual({
+      kind: 'history',
+      request: undefined,
+    });
+  });
+
+  it.each([
+    undefined,
+    null,
+    {},
+    { tabId: 1 },
+    { tabId: -1, windowId: 2 },
+    { tabId: 1, windowId: '2' },
+  ])('rejects a history read without a valid context %#', (invalid) => {
+    expect(parseRuntimeMessage({ type: 'phishguard:history:read', context: invalid })).toEqual({
+      kind: 'history',
+      request: undefined,
+    });
   });
 
   const warningId = '01234567-89ab-4cde-8f01-23456789abcd';
@@ -71,7 +91,12 @@ describe('runtime message validation', () => {
 
   it('does not forward unexpected fields to the handler', () => {
     expect(
-      parseRuntimeMessage({ type: 'phishguard:history:clear', enabled: true, id: 'extra' }),
-    ).toEqual({ kind: 'history', request: { type: 'phishguard:history:clear' } });
+      parseRuntimeMessage({
+        type: 'phishguard:history:clear',
+        context: { ...context, incognito: false },
+        enabled: true,
+        id: 'extra',
+      }),
+    ).toEqual({ kind: 'history', request: { type: 'phishguard:history:clear', context } });
   });
 });

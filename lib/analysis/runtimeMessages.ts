@@ -1,10 +1,8 @@
 import { normalizeOrigin } from './normalizeOrigin';
 import { isWarningId, type WarningIdentity } from './warningDismissal';
+import { parseHistoryContext, type HistoryRequest } from '../history/historyAccess';
 
-export type HistoryRequest =
-  | { type: 'phishguard:history:enable'; enabled: boolean }
-  | { type: 'phishguard:history:remove'; id: string }
-  | { type: 'phishguard:history:clear' };
+export type { HistoryRequest } from '../history/historyAccess';
 
 export type RuntimeMessage =
   | { kind: 'history'; request: HistoryRequest | undefined }
@@ -18,17 +16,21 @@ export function parseRuntimeMessage(value: unknown): RuntimeMessage | undefined 
   if (typeof type !== 'string') return;
 
   if (type.startsWith('phishguard:history:')) {
+    const context = parseHistoryContext(data.context);
     let request: HistoryRequest | undefined;
-    switch (type) {
-      case 'phishguard:history:enable':
-        if (typeof data.enabled === 'boolean') request = { type, enabled: data.enabled };
-        break;
-      case 'phishguard:history:remove':
-        if (typeof data.id === 'string') request = { type, id: data.id };
-        break;
-      case 'phishguard:history:clear':
-        request = { type };
-        break;
+    if (context) {
+      switch (type) {
+        case 'phishguard:history:enable':
+          if (typeof data.enabled === 'boolean') request = { type, context, enabled: data.enabled };
+          break;
+        case 'phishguard:history:remove':
+          if (typeof data.id === 'string') request = { type, context, id: data.id };
+          break;
+        case 'phishguard:history:clear':
+        case 'phishguard:history:read':
+          request = { type, context };
+          break;
+      }
     }
     // Preserve the history channel's explicit failure reply for invalid requests.
     return { kind: 'history', request };

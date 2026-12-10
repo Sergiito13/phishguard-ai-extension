@@ -162,25 +162,39 @@ export function SettingsPage({
           <div className="settings-page__preference settings-page__preference--divider">
             <div className="settings-page__preference-copy">
               <strong>{t('settings.history.label')}</strong>
-              <p id="settings-history-description">{t('settings.history.description')}</p>
-              <button type="button" className="settings-page__history-open" onClick={onViewHistory}>
-                {t('settings.history.open')}
-                <span aria-hidden="true"> ↗</span>
-              </button>
+              <p id="settings-history-description">
+                {t(
+                  history.status === 'unavailable'
+                    ? 'settings.history.unavailable'
+                    : 'settings.history.description',
+                )}
+              </p>
+              {history.status !== 'unavailable' && (
+                <button
+                  type="button"
+                  className="settings-page__history-open"
+                  onClick={onViewHistory}
+                >
+                  {t('settings.history.open')}
+                  <span aria-hidden="true"> ↗</span>
+                </button>
+              )}
             </div>
-            <button
-              type="button"
-              role="switch"
-              className="settings-page__switch"
-              aria-label={t('settings.history.label')}
-              aria-describedby="settings-history-description"
-              aria-checked={history.enabled}
-              aria-busy={history.busy}
-              disabled={history.status !== 'ready' || history.busy}
-              onClick={() => void onHistoryChange(!history.enabled)}
-            >
-              <span className="settings-page__switch-knob" aria-hidden="true" />
-            </button>
+            {history.status !== 'unavailable' && (
+              <button
+                type="button"
+                role="switch"
+                className="settings-page__switch"
+                aria-label={t('settings.history.label')}
+                aria-describedby="settings-history-description"
+                aria-checked={history.enabled}
+                aria-busy={history.busy}
+                disabled={history.status !== 'ready' || history.busy}
+                onClick={() => void onHistoryChange(!history.enabled)}
+              >
+                <span className="settings-page__switch-knob" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
         {preferences.inPagePermissionDenied && (

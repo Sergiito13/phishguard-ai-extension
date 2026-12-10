@@ -11,6 +11,8 @@ import { ANALYSIS_PORT, serveAnalysisPort } from '../lib/analysis/analysisPort';
 import { parseRuntimeMessage } from '../lib/analysis/runtimeMessages';
 import { WarningRegistry, getDismissalTabId } from '../lib/analysis/warningDismissal';
 import { AnalysisHistoryService } from '../lib/history/analysisHistoryService';
+import { readHistoryData } from '../lib/history/analysisHistory';
+import { handleHistoryRequest } from '../lib/history/historyAccess';
 import {
   BACKGROUND_ANALYSIS_ENABLED_KEY,
   THREAT_NOTIFICATIONS_ENABLED_KEY,
@@ -57,16 +59,6 @@ export default defineBackground(() => {
   const badgeTabIds = new Set<number>();
   const activeWarnings = new WarningRegistry();
   const dismissedOnTab = new Map<number, string>();
-
-  function replyToHistoryMutation(operation: () => Promise<void>) {
-    return operation().then(
-      () => ({ ok: true }),
-      (error: unknown) => {
-        console.error('[PhishGuard] History request failed:', error);
-        return { ok: false };
-      },
-    );
-  }
 
   function wasRecentlyNotified(origin: string) {
     const expiry = notifiedOrigins.get(origin);
@@ -491,35 +483,29 @@ export default defineBackground(() => {
     const data = parseRuntimeMessage(message);
     if (!data) return;
 
-    // Only the extension popup may request history writes, never content scripts.
+    // Authorize both reads and mutations against the current regular tab.
     if (data.kind === 'history') {
-      if (sender.tab !== undefined || sender.url !== browser.runtime.getURL('/popup.html')) {
+      if (!data.request) {
         sendResponse({ ok: false });
         return false;
       }
-
-      const request = data.request;
-      if (!request) {
-        sendResponse({ ok: false });
-        return false;
-      }
-      let mutation: () => Promise<void>;
-      switch (request.type) {
-        case 'phishguard:history:enable':
-          mutation = () => history.setEnabled(request.enabled);
-          break;
-        case 'phishguard:history:remove':
-          mutation = () => history.remove(request.id);
-          break;
-        case 'phishguard:history:clear':
-          mutation = () => history.clear();
-          break;
-      }
-
-      // WXT's browser API uses native Chrome APIs (no Promise-based message
-      // polyfill). Returning true keeps the response channel open in Chrome MV3
-      // and Firefox MV2 until sendResponse is called.
-      void replyToHistoryMutation(mutation).then(sendResponse);
+      void handleHistoryRequest(
+        data.request,
+        sender,
+        browser.runtime.id,
+        browser.runtime.getURL('/popup.html'),
+        async () => {
+          const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
+          return tab;
+        },
+        {
+          read: readHistoryData,
+          setEnabled: (enabled) => history.setEnabled(enabled),
+          remove: (id) => history.remove(id),
+          clear: () => history.clear(),
+        },
+      ).then(sendResponse);
+      // Keep the native response channel open in Chrome MV3 and Firefox MV2.
       return true;
     }
 

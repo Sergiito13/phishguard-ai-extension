@@ -7,6 +7,7 @@ interface PopupHeaderProps {
   isSettingsOpen: boolean;
   onSettingsClick: () => void;
   isHistoryOpen: boolean;
+  historyAvailable: boolean;
   onHistoryClick: () => void;
 }
 
@@ -14,6 +15,7 @@ export function PopupHeader({
   isSettingsOpen,
   onSettingsClick,
   isHistoryOpen,
+  historyAvailable,
   onHistoryClick,
 }: PopupHeaderProps) {
   const { t } = useTranslation();
@@ -31,16 +33,18 @@ export function PopupHeader({
       </div>
       <div className="popup-header__actions">
         <LanguageSwitcher />
-        <button
-          type="button"
-          className="popup-header__settings popup-header__history"
-          aria-label={t('history.title')}
-          title={t('history.title')}
-          aria-pressed={isHistoryOpen}
-          onClick={onHistoryClick}
-        >
-          <Clock width={19} height={19} strokeWidth={1.8} />
-        </button>
+        {historyAvailable && (
+          <button
+            type="button"
+            className="popup-header__settings popup-header__history"
+            aria-label={t('history.title')}
+            title={t('history.title')}
+            aria-pressed={isHistoryOpen}
+            onClick={onHistoryClick}
+          >
+            <Clock width={19} height={19} strokeWidth={1.8} />
+          </button>
+        )}
         <button
           type="button"
           className="popup-header__settings"

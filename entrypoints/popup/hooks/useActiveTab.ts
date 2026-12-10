@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { normalizeOrigin } from '../../../lib/analysis/normalizeOrigin';
 import { NavigationRevision } from '../../../lib/analysis/analysisContext';
+import { regularHistoryContext, type HistoryContext } from '../../../lib/history/historyAccess';
 
-export type ActiveTabState =
+export type ActiveTabState = (
   | { status: 'loading' }
   | { status: 'ready'; hostname: string; url: string; tabId: number; revision: number }
-  | { status: 'unavailable'; reason: 'unsupported' | 'no-access' | 'error'; message: string };
+  | { status: 'unavailable'; reason: 'unsupported' | 'no-access' | 'error'; message: string }
+) & { historyContext?: HistoryContext };
 
 export function useActiveTab(): ActiveTabState {
   const [website, setWebsite] = useState<ActiveTabState>({ status: 'loading' });
@@ -23,8 +25,14 @@ export function useActiveTab(): ActiveTabState {
         if (!revisions.isCurrent(revision)) return;
         activeTabId = tab?.id;
         activeWindowId = tab?.windowId;
+        const historyContext = regularHistoryContext(tab, browser.extension.inIncognitoContext);
         if (!tab?.url || tab.id === undefined) {
-          setWebsite({ status: 'unavailable', reason: 'no-access', message: 'URL no disponible' });
+          setWebsite({
+            status: 'unavailable',
+            reason: 'no-access',
+            message: 'URL no disponible',
+            historyContext,
+          });
           return;
         }
         const normalized = normalizeOrigin(tab.url);
@@ -33,6 +41,7 @@ export function useActiveTab(): ActiveTabState {
             status: 'unavailable',
             reason: 'unsupported',
             message: 'Página no compatible',
+            historyContext,
           });
           return;
         }
@@ -42,6 +51,7 @@ export function useActiveTab(): ActiveTabState {
           url: normalized.requestUrl,
           tabId: tab.id,
           revision,
+          historyContext,
         });
       } catch {
         if (revisions.isCurrent(revision)) {

@@ -152,7 +152,8 @@
     "history": {
       "label": "Guardar historial de análisis",
       "description": "Guarda hasta 50 análisis en este navegador. Desactivado por defecto.",
-      "open": "Ver historial"
+      "open": "Ver historial",
+      "unavailable": "El historial solo está disponible en una ventana de navegación normal verificada."
     }
   },
   "history": {
