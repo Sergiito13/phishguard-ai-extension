@@ -1,5 +1,6 @@
 import { AnalysisApiError } from '../api/analysis';
 import type { AnalysisMessage, AnalysisReply } from './analysisMessages';
+import { parseAnalysisReply } from './analysisReply';
 
 export const ANALYSIS_PORT = 'phishguard:analysis';
 
@@ -49,11 +50,12 @@ export function requestOverPort(
     function receive(value: unknown) {
       if (!cleanup()) return;
       close();
-      if (!value || typeof value !== 'object' || typeof (value as AnalysisReply).ok !== 'boolean') {
+      const reply = parseAnalysisReply(value, message.origin);
+      if (!reply) {
         reject(new AnalysisApiError('errors.invalidResponse'));
         return;
       }
-      resolve(value as AnalysisReply);
+      resolve(reply);
     }
     port.onMessage.addListener(receive);
     port.onDisconnect.addListener(disconnected);
