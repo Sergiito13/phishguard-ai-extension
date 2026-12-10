@@ -12,7 +12,7 @@ async function main() {
   };
   const workloads = await measureWorkloads();
   const report = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     environment: {
       commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
       dirty: !!execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim(),
@@ -30,6 +30,7 @@ async function main() {
       browser,
       totalBytes: bundle.totalBytes,
       popupEntryBytes: bundle.popupEntryBytes,
+      popupStartupBytes: bundle.popupStartupBytes,
       javascriptBytes: bundle.javascriptBytes,
       fontBytes: bundle.fontBytes,
     })),

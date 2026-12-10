@@ -19,8 +19,12 @@ was dirty. Do not compare timing results across different machines or runtimes.
 
 - Raw bytes of all production files, scripts, CSS, fonts, and direct popup script entries.
   Per-file gzip sizes are informational; they are not browser download sizes.
-  Direct popup entry bytes do not include imported chunks: they are not a complete
-  startup graph, and code splitting must also be assessed using total JavaScript bytes.
+  `popupStartupBytes` counts the deduplicated transitive static ES module graph of
+  popup scripts and HTML modulepreloads. Dynamic imports are excluded; the metric
+  is a static byte estimate, not actual execution time or network traffic.
+  Compare both startup and total JavaScript bytes. The PERF-000 baseline had a
+  single popup script and no additional JavaScript chunks outside the background
+  and content script, so its startup JavaScript equals its popup entry bytes.
 - Cache hit and write cost, cached coordinator latency, and one batch of eight
   concurrent consumers sharing a single synthetic analyzer invocation.
 - Session cache read-and-flush cost with 100 cached origins and a structured-cloning

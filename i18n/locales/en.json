@@ -1,4 +1,8 @@
 {
+  "popup": {
+    "loadingView": "Loading view…",
+    "viewLoadError": "Could not load this view. Close and reopen the extension to try again."
+  },
   "header": {
     "subtitle": "Intelligent phishing protection",
     "selectLanguage": "Select language",

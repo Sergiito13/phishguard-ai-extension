@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { collectPopupGraph, modulePreloadRoots } from './popupGraph';
 
 function filesIn(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -38,12 +39,20 @@ export function measureBundle(directory: string) {
   ) {
     throw new Error(`Missing popup entry scripts in ${directory}; rebuild both browsers.`);
   }
+  const available = new Map(files.map((file) => [file.path, file]));
+  const startupPaths = collectPopupGraph([...scripts, ...modulePreloadRoots(popupHtml)], (path) => {
+    if (!available.has(path)) throw new Error(`Missing popup startup script: ${path}`);
+    return readFileSync(join(directory, path), 'utf8');
+  });
+  const popupStartupFiles = files.filter((file) => startupPaths.includes(file.path));
   return {
     totalBytes: sum(files),
     javascriptBytes: sum(files.filter((file) => file.path.endsWith('.js'))),
     cssBytes: sum(files.filter((file) => file.path.endsWith('.css'))),
     fontBytes: sum(files.filter((file) => /\.(woff2?|ttf|otf)$/.test(file.path))),
     popupEntryBytes: sum(popupEntries),
+    popupStartupBytes: sum(popupStartupFiles),
+    popupStartupFiles,
     popupEntries,
     files,
   };

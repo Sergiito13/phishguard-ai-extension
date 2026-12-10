@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PopupHeader } from './components/PopupHeader';
@@ -6,9 +6,7 @@ import { CurrentWebsite } from './components/CurrentWebsite';
 import { ScanStatus } from './components/ScanStatus';
 import { ScanButton } from './components/ScanButton';
 import { AnalysisResult } from './components/AnalysisResult';
-import { AnalysisDetails } from './components/AnalysisDetails';
-import { SettingsPage } from './components/SettingsPage';
-import { HistoryPage } from './components/HistoryPage';
+import { DeferredView } from './components/DeferredView';
 
 import { useActiveTab } from './hooks/useActiveTab';
 import { useAnalysisPreferences } from './hooks/useAnalysisPreferences';
@@ -16,9 +14,23 @@ import { useAnalysisHistory } from './hooks/useAnalysisHistory';
 import { useUrlAnalysis } from './hooks/useUrlAnalysis';
 import type { ScanStatusType } from './components/ScanStatus';
 
+// Preserve the existing stylesheet order and outer layout during lazy loading.
+import './SettingsPage.css';
+import './BackgroundAnalysis.css';
+import './HistoryPage.css';
 import './App.css';
 import './AnalysisResult.css';
 import './CompactLayout.css';
+
+const AnalysisDetails = lazy(() =>
+  import('./components/AnalysisDetails').then((module) => ({ default: module.AnalysisDetails })),
+);
+const SettingsPage = lazy(() =>
+  import('./components/SettingsPage').then((module) => ({ default: module.SettingsPage })),
+);
+const HistoryPage = lazy(() =>
+  import('./components/HistoryPage').then((module) => ({ default: module.HistoryPage })),
+);
 
 type ResultView = 'summary' | 'details';
 type PopupView = 'analysis' | 'settings' | 'history';
@@ -142,34 +154,40 @@ function App() {
 
       <main className="popup-content">
         {isSettingsView ? (
-          <SettingsPage
-            onBack={() => setPopupView('analysis')}
-            preferences={preferences}
-            onAutomaticAnalysisChange={setAutoAnalyzeOnOpen}
-            onBackgroundAnalysisChange={setBackgroundAnalysisEnabled}
-            onThreatNotificationsChange={setThreatNotificationsEnabled}
-            onInPageWarningsChange={setInPageWarningsEnabled}
-            history={history}
-            onHistoryChange={setHistoryEnabled}
-            onViewHistory={() => {
-              if (!historyAvailable) return;
-              hasOpenedSettings.current = true;
-              setPopupView('history');
-            }}
-          />
+          <DeferredView key="settings" onBack={() => setPopupView('analysis')}>
+            <SettingsPage
+              onBack={() => setPopupView('analysis')}
+              preferences={preferences}
+              onAutomaticAnalysisChange={setAutoAnalyzeOnOpen}
+              onBackgroundAnalysisChange={setBackgroundAnalysisEnabled}
+              onThreatNotificationsChange={setThreatNotificationsEnabled}
+              onInPageWarningsChange={setInPageWarningsEnabled}
+              history={history}
+              onHistoryChange={setHistoryEnabled}
+              onViewHistory={() => {
+                if (!historyAvailable) return;
+                hasOpenedSettings.current = true;
+                setPopupView('history');
+              }}
+            />
+          </DeferredView>
         ) : isHistoryView ? (
-          <HistoryPage
-            history={history}
-            onBack={() => setPopupView('analysis')}
-            onOpenSettings={() => setPopupView('settings')}
-            onDelete={removeEntry}
-            onClear={clearHistory}
-          />
+          <DeferredView key="history" onBack={() => setPopupView('analysis')}>
+            <HistoryPage
+              history={history}
+              onBack={() => setPopupView('analysis')}
+              onOpenSettings={() => setPopupView('settings')}
+              onDelete={removeEntry}
+              onClear={clearHistory}
+            />
+          </DeferredView>
         ) : (
           <section className="popup-section">
             {result && website.status === 'ready' ? (
               isDetailsView ? (
-                <AnalysisDetails result={result} onBack={() => setResultView('summary')} />
+                <DeferredView key="details" onBack={() => setResultView('summary')}>
+                  <AnalysisDetails result={result} onBack={() => setResultView('summary')} />
+                </DeferredView>
               ) : (
                 <AnalysisResult
                   result={result}
