@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
-import { AnalysisApiError } from '../../../lib/api/analysis';
+import { AnalysisApiError } from '../../../lib/api/analysisContract';
 import { makeBoundAnalysisMessage, matchesNavigation } from '../../../lib/analysis/analysisContext';
 import { ANALYSIS_PORT, requestOverPort } from '../../../lib/analysis/analysisPort';
 import type { AnalysisResponse } from '../../../types/analysis';

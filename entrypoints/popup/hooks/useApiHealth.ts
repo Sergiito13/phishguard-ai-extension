@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { API_BASE_URL } from '../../../lib/api/analysis';
+import { API_BASE_URL } from '../../../lib/api/analysisContract';
 
 const HEALTH_TIMEOUT_MS = 6000;
 

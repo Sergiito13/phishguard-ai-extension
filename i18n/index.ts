@@ -1,9 +1,9 @@
 import i18n from 'i18next';
-import LanguageDetector from 'i18next-browser-languagedetector';
 import { initReactI18next } from 'react-i18next';
 
 import es from './locales/es.json';
 import en from './locales/en.json';
+import { createPopupLanguageDetector } from './popupLanguageDetector';
 
 // ==========================================
 // LANGUAGE CHANGE
@@ -18,7 +18,7 @@ i18n.on('languageChanged', (language) => {
 // ==========================================
 
 void i18n
-  .use(LanguageDetector)
+  .use(createPopupLanguageDetector())
   .use(initReactI18next)
   .init({
     resources: {
@@ -33,14 +33,6 @@ void i18n
     load: 'languageOnly',
 
     initAsync: false,
-
-    detection: {
-      order: ['localStorage', 'navigator'],
-
-      lookupLocalStorage: 'phishguard-extension-language',
-
-      caches: ['localStorage'],
-    },
 
     interpolation: {
       escapeValue: false,

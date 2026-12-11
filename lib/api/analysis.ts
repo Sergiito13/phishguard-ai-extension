@@ -1,22 +1,13 @@
 import type { AnalysisRequest, AnalysisResponse } from '../../types/analysis';
 import { normalizeOrigin } from '../analysis/normalizeOrigin';
+import { API_BASE_URL, AnalysisApiError } from './analysisContract';
 
-export const API_BASE_URL = 'http://127.0.0.1:8000/api/v1';
+// Preserve the existing public API and error class identity for consumers and tests.
+export { API_BASE_URL, AnalysisApiError } from './analysisContract';
+
 export const ANALYSIS_TIMEOUT_MS = 15_000;
 export const FAILURE_COOLDOWN_MS = 15_000;
 const FAILURE_LIMIT = 3;
-
-/** A stable error key allows UI messages to be translated after the request fails. */
-export class AnalysisApiError extends Error {
-  constructor(
-    public readonly translationKey: string,
-    public readonly interpolation?: Record<string, string | number>,
-    options?: ErrorOptions,
-  ) {
-    super(translationKey, options);
-    this.name = 'AnalysisApiError';
-  }
-}
 
 function cancelled(): DOMException {
   return new DOMException('Analysis cancelled', 'AbortError');

@@ -1,4 +1,4 @@
-import { AnalysisApiError } from '../api/analysis';
+import { AnalysisApiError } from '../api/analysisContract';
 import type { AnalysisMessage, AnalysisReply } from './analysisMessages';
 import { parseAnalysisReply } from './analysisReply';
 
