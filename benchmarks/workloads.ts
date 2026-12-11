@@ -91,6 +91,7 @@ export async function measureWorkloads() {
     assert.equal(replies.filter((reply) => reply.source === 'network').length, 1);
     assert.equal(replies.filter((reply) => reply.source === 'shared').length, 7);
     assert.equal(coordinator.pendingCount, 0);
+    assert.equal(coordinator.pendingConsumerCount, 0);
   });
   const concurrentApiCalls = apiCalls;
   const cachedAnalysis = await measure(async () => {
@@ -133,6 +134,7 @@ export async function measureWorkloads() {
   await session.flush();
   cache.clear();
   assert.equal(coordinator.pendingCount, 0);
+  assert.equal(coordinator.pendingConsumerCount, 0);
   assert.equal(session.size, 0);
   assert.equal(cache.size, 0);
   const after = memoryUsage();
@@ -151,6 +153,7 @@ export async function measureWorkloads() {
       sessionStorageSets: storageWrites,
       sessionStorageRemoves: storageRemoves,
       pendingFlightsAfterCleanup: coordinator.pendingCount,
+      pendingConsumersAfterCleanup: coordinator.pendingConsumerCount,
     },
     memory: {
       beforeHeapUsedBytes: before.heapUsed,

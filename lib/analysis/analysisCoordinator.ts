@@ -19,10 +19,14 @@ export interface AnalysisHistoryRecorder {
   begin(): Promise<number | undefined>;
   record(result: AnalysisResponse, generation: number, signal: AbortSignal): Promise<void>;
 }
+interface FlightConsumer {
+  complete(result: AnalysisResponse): void;
+  fail(error: unknown): void;
+  cancel(): void;
+}
 interface Flight {
   controller: AbortController;
-  promise: Promise<AnalysisResponse>;
-  consumers: number;
+  consumers: Set<FlightConsumer>;
 }
 
 function abortError(): DOMException {
@@ -65,7 +69,10 @@ export class AnalysisCoordinator {
       if (controller.signal.aborted) throw abortError();
       return this.analyzer(requestUrl, controller.signal);
     };
-    const promise = Promise.resolve()
+    const flight: Flight = { controller, consumers: new Set() };
+    this.flights.set(origin, flight);
+    // One settlement handler per flight, not one retained promise reaction per consumer.
+    void Promise.resolve()
       .then(() => (generation ? generation.then(start) : start()))
       .then((result) => {
         if (controller.signal.aborted) throw abortError();
@@ -88,11 +95,16 @@ export class AnalysisCoordinator {
           return classification;
         });
       })
-      .finally(() => {
-        if (this.flights.get(origin)?.controller === controller) this.flights.delete(origin);
-      });
-    const flight: Flight = { controller, promise, consumers: 0 };
-    this.flights.set(origin, flight);
+      .then(
+        (result) => {
+          this.finishFlight(origin, flight);
+          for (const consumer of flight.consumers) consumer.complete(result);
+        },
+        (error: unknown) => {
+          this.finishFlight(origin, flight);
+          for (const consumer of flight.consumers) consumer.fail(error);
+        },
+      );
     return this.subscribe(origin, flight, 'network', options.signal);
   }
 
@@ -113,37 +125,43 @@ export class AnalysisCoordinator {
     source: AnalysisSource,
     signal?: AbortSignal,
   ): Promise<CoordinatedAnalysis> {
-    flight.consumers++;
     return new Promise((resolve, reject) => {
-      let finished = false;
       const cleanup = () => {
-        if (finished) return false;
-        finished = true;
-        signal?.removeEventListener('abort', cancel);
-        flight.controller.signal.removeEventListener('abort', cancel);
-        flight.consumers--;
+        if (!flight.consumers.delete(consumer)) return false;
+        signal?.removeEventListener('abort', consumer.cancel);
         return true;
       };
-      const cancel = () => {
-        if (!cleanup()) return;
-        if (flight.consumers === 0 && this.flights.get(origin) === flight) {
-          this.flights.delete(origin);
-          flight.controller.abort();
-        }
-        reject(abortError());
-      };
-      flight.promise.then(
-        (result) => {
+      const consumer: FlightConsumer = {
+        complete(result) {
           if (cleanup()) resolve({ result: { ...result }, source });
         },
-        (error: unknown) => {
+        fail(error) {
           if (cleanup()) reject(error);
         },
-      );
-      signal?.addEventListener('abort', cancel, { once: true });
-      flight.controller.signal.addEventListener('abort', cancel, { once: true });
-      if (signal?.aborted || flight.controller.signal.aborted) cancel();
+        cancel: () => {
+          if (!cleanup()) return;
+          if (flight.consumers.size === 0 && this.flights.get(origin) === flight) {
+            this.flights.delete(origin);
+            flight.controller.abort();
+          }
+          reject(abortError());
+        },
+      };
+      flight.consumers.add(consumer);
+      signal?.addEventListener('abort', consumer.cancel, { once: true });
+      if (signal?.aborted || flight.controller.signal.aborted) consumer.cancel();
     });
+  }
+
+  private finishFlight(origin: string, flight: Flight): void {
+    if (this.flights.get(origin) === flight) this.flights.delete(origin);
+  }
+
+  /** The caller removes the flight from the map before aborting its consumers. */
+  private abortFlight(flight: Flight): void {
+    // No per-consumer listener is attached to the shared network signal.
+    for (const consumer of flight.consumers) consumer.cancel();
+    flight.controller.abort();
   }
 
   /** Cancel every consumer of this origin and invalidate any cached classification. */
@@ -153,17 +171,24 @@ export class AnalysisCoordinator {
     const flight = this.flights.get(normalized.origin);
     this.flights.delete(normalized.origin);
     this.cache.invalidate(normalized.origin);
-    flight?.controller.abort();
+    if (flight) this.abortFlight(flight);
   }
 
   clear(): void {
     const flights = [...this.flights.values()];
     this.flights.clear();
     this.cache.clear();
-    for (const flight of flights) flight.controller.abort();
+    for (const flight of flights) this.abortFlight(flight);
   }
 
   get pendingCount(): number {
     return this.flights.size;
+  }
+
+  /** In-flight subscriber count, excluding detached and cancelled consumers. */
+  get pendingConsumerCount(): number {
+    let count = 0;
+    for (const flight of this.flights.values()) count += flight.consumers.size;
+    return count;
   }
 }

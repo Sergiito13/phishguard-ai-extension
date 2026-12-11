@@ -80,27 +80,44 @@ export function serveAnalysisPort(
 ): void {
   const controller = new AbortController();
   let started = false;
-  function disconnect() {
-    controller.abort();
+  let closed = false;
+  function cleanup() {
+    if (closed) return false;
+    closed = true;
     port.onMessage.removeListener(receive);
     port.onDisconnect.removeListener(disconnect);
+    return true;
+  }
+  function disconnect() {
+    if (cleanup()) controller.abort();
   }
   function receive(message: unknown) {
-    if (started || controller.signal.aborted) return;
+    if (started || closed) return;
     started = true;
-    void Promise.resolve()
-      .then(() => analyze(message, controller.signal))
-      .then(
-        (reply) => send(reply),
-        () => send({ ok: false, translationKey: 'errors.unexpected' }),
-      );
+    // A dedicated connection accepts exactly one request.
+    port.onMessage.removeListener(receive);
+    void Promise.resolve().then(async () => {
+      if (closed) return;
+      try {
+        send(await analyze(message, controller.signal));
+      } catch {
+        send({ ok: false, translationKey: 'errors.unexpected' });
+      }
+    });
   }
   function send(reply: AnalysisReply) {
-    if (controller.signal.aborted) return;
+    // The analysis has settled. Release server listeners even if the client
+    // never disconnects. Let the client close the port after receiving the reply.
+    if (!cleanup()) return;
     try {
       port.postMessage(reply);
     } catch {
-      disconnect();
+      controller.abort();
+      try {
+        port.disconnect();
+      } catch {
+        /* Already disconnected. */
+      }
     }
   }
   port.onDisconnect.addListener(disconnect);
