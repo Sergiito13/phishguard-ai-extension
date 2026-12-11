@@ -9,6 +9,10 @@ import {
   prepareAutomaticAnalysis,
 } from '../lib/analysis/backgroundPreparation';
 import { planBackgroundPreferenceChange } from '../lib/preferences/backgroundPreferenceEffects';
+import {
+  applyPermissionRevocation,
+  readWarningPreferences,
+} from '../lib/preferences/backgroundRequestPlan';
 import { normalizeOrigin } from '../lib/analysis/normalizeOrigin';
 import type { AnalysisReply } from '../lib/analysis/analysisMessages';
 import { matchesNavigation, parseBoundAnalysisMessage } from '../lib/analysis/analysisContext';
@@ -122,14 +126,6 @@ export default defineBackground(() => {
     void Promise.all(activeWarnings.tabIds().map((id) => hideWarning(id)));
   }
 
-  function currentWarningMessages() {
-    return browser.storage.local.get(INTERFACE_LANGUAGE_KEY).then((stored) => {
-      const preferred = stored[INTERFACE_LANGUAGE_KEY];
-      const code = typeof preferred === 'string' ? preferred : browser.i18n.getUILanguage();
-      return code.toLowerCase().startsWith('es') ? es.inPageAlert : en.inPageAlert;
-    });
-  }
-
   async function showInPageWarning(
     tabId: number,
     origin: string,
@@ -154,6 +150,7 @@ export default defineBackground(() => {
     )
       return;
 
+    if (signal.aborted || dismissedOnTab.get(tabId) === origin) return;
     // Script is built by WXT but not registered globally. Only flagged tabs receive it.
     try {
       await browser.scripting.executeScript({
@@ -161,18 +158,12 @@ export default defineBackground(() => {
         files: ['/content-scripts/phishguard-warning.js'],
       });
       if (!(await isStillCurrent(tabId, origin))) return;
-      const texts = await currentWarningMessages();
-      if (dismissedOnTab.get(tabId) === origin) return;
-      // Recheck opt-in so a rapid switch-off cannot result in a new warning.
-      const latest = await browser.storage.local.get([
-        BACKGROUND_ANALYSIS_ENABLED_KEY,
-        IN_PAGE_WARNINGS_ENABLED_KEY,
-      ]);
-      if (
-        latest[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true ||
-        latest[IN_PAGE_WARNINGS_ENABLED_KEY] !== true
-      )
-        return;
+      if (signal.aborted || dismissedOnTab.get(tabId) === origin) return;
+      // Read the latest opt-ins and preferred language together after injection.
+      const latest = await readWarningPreferences((keys) => browser.storage.local.get(keys));
+      if (!latest.enabled) return;
+      const code = latest.language ?? browser.i18n.getUILanguage();
+      const texts = code.toLowerCase().startsWith('es') ? es.inPageAlert : en.inPageAlert;
 
       if (
         signal.aborted ||
@@ -555,22 +546,14 @@ export default defineBackground(() => {
       .catch((error: unknown) => console.debug('[PhishGuard] Could not read tab:', error));
   });
 
-  browser.permissions.onRemoved.addListener(({ permissions, origins }) => {
-    if (origins?.some((pattern) => pattern === 'http://*/*' || pattern === 'https://*/*')) {
-      hideAllWarnings();
-      void browser.storage.local.set({ [IN_PAGE_WARNINGS_ENABLED_KEY]: false });
-    }
-    if (permissions?.includes('tabs')) {
-      stopBackgroundAnalysis();
-      void browser.storage.local.set({ [BACKGROUND_ANALYSIS_ENABLED_KEY]: false });
-    }
-    if (permissions?.includes('scripting')) {
-      hideAllWarnings();
-      void browser.storage.local.set({ [IN_PAGE_WARNINGS_ENABLED_KEY]: false });
-    }
-    if (permissions?.includes('notifications')) {
-      notifiedOrigins.clear();
-      void browser.storage.local.set({ [THREAT_NOTIFICATIONS_ENABLED_KEY]: false });
-    }
+  browser.permissions.onRemoved.addListener((removed) => {
+    void applyPermissionRevocation(removed, {
+      stop: stopBackgroundAnalysis,
+      hideWarnings: hideAllWarnings,
+      clearNotifications: () => notifiedOrigins.clear(),
+      write: (changes) => browser.storage.local.set(changes),
+    }).catch((error: unknown) =>
+      console.warn('[PhishGuard] Could not persist revoked permissions:', error),
+    );
   });
 });
