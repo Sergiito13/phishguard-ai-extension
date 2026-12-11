@@ -122,6 +122,9 @@ export async function measureWorkloads() {
   const storageWrites = counts.set - writesBefore;
   const storageRemoves = counts.remove - removesBefore;
   const reads = (WARMUP + SAMPLES) * readsPerBatch;
+  // Each synchronous burst followed by flush must produce one storage write.
+  assert.equal(storageWrites, WARMUP + SAMPLES);
+  assert.equal(storageRemoves, 0);
   assert.equal(session.size, 100);
 
   // Cleanup is a correctness assertion, not a proof of garbage collection.
