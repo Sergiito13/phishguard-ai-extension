@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Clock, Settings } from 'iconoir-react';
 import { useTranslation } from 'react-i18next';
 
@@ -11,7 +12,7 @@ interface PopupHeaderProps {
   onHistoryClick: () => void;
 }
 
-export function PopupHeader({
+export const PopupHeader = memo(function PopupHeader({
   isSettingsOpen,
   onSettingsClick,
   isHistoryOpen,
@@ -58,4 +59,4 @@ export function PopupHeader({
       </div>
     </header>
   );
-}
+});

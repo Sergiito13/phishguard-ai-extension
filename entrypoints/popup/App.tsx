@@ -1,4 +1,4 @@
-import { lazy, useEffect, useRef, useState } from 'react';
+import { lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PopupHeader } from './components/PopupHeader';
@@ -105,16 +105,18 @@ function App() {
     void analyze(true);
   }
 
-  function toggleSettings() {
+  const toggleSettings = useCallback(() => {
     hasOpenedSettings.current = true;
     setPopupView((current) => (current === 'settings' ? 'analysis' : 'settings'));
-  }
+  }, []);
 
-  function toggleHistory() {
+  const toggleHistory = useCallback(() => {
     if (!historyAvailable) return;
     hasOpenedSettings.current = true;
     setPopupView((current) => (current === 'history' ? 'analysis' : 'history'));
-  }
+  }, [historyAvailable]);
+
+  const showDetails = useCallback(() => setResultView('details'), []);
 
   const popupClassName = isHistoryView
     ? 'popup popup--history'
@@ -161,7 +163,7 @@ function App() {
                 <AnalysisResult
                   result={result}
                   hostname={website.hostname}
-                  onShowDetails={() => setResultView('details')}
+                  onShowDetails={showDetails}
                 />
               )
             ) : (
