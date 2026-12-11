@@ -4,6 +4,11 @@ import { AnalysisApiError } from '../lib/api/analysis';
 import { AnalysisCoordinator } from '../lib/analysis/analysisCoordinator';
 import { AnalysisLifecycle } from '../lib/analysis/analysisLifecycle';
 import { SessionCache } from '../lib/analysis/sessionCache';
+import {
+  createBackgroundPreparation,
+  prepareAutomaticAnalysis,
+} from '../lib/analysis/backgroundPreparation';
+import { planBackgroundPreferenceChange } from '../lib/preferences/backgroundPreferenceEffects';
 import { normalizeOrigin } from '../lib/analysis/normalizeOrigin';
 import type { AnalysisReply } from '../lib/analysis/analysisMessages';
 import { matchesNavigation, parseBoundAnalysisMessage } from '../lib/analysis/analysisContext';
@@ -52,7 +57,7 @@ export default defineBackground(() => {
   const cache = new SessionCache(browser.storage.session);
   const history = new AnalysisHistoryService(browser.storage.local);
   const coordinator = new AnalysisCoordinator(cache, undefined, history);
-  const ready = cache.initialize();
+  const prepareCache = createBackgroundPreparation(() => cache.initialize());
   const notifiedOrigins = new Map<string, number>();
   const notifyingOrigins = new Set<string>();
   const lifecycle = new AnalysisLifecycle();
@@ -298,19 +303,23 @@ export default defineBackground(() => {
     const context = lifecycle.begin(tabId, origin);
     if (!context) return;
     try {
-      await ready;
-      const [stored, hasTabsPermission] = await Promise.all([
-        browser.storage.local.get(BACKGROUND_ANALYSIS_ENABLED_KEY),
-        browser.permissions.contains({ permissions: ['tabs'] }),
-      ]);
-      if (
-        context.signal.aborted ||
-        stored[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true ||
-        !hasTabsPermission ||
-        !(await isStillCurrent(tabId, origin))
-      )
-        return;
-      if (context.signal.aborted) return;
+      const permitted = await prepareAutomaticAnalysis(
+        () => lifecycle.isCurrent(context),
+        async () => {
+          const [stored, hasTabsPermission] = await Promise.all([
+            browser.storage.local.get(BACKGROUND_ANALYSIS_ENABLED_KEY),
+            browser.permissions.contains({ permissions: ['tabs'] }),
+          ]);
+          return (
+            !context.signal.aborted &&
+            stored[BACKGROUND_ANALYSIS_ENABLED_KEY] === true &&
+            hasTabsPermission &&
+            (await isStillCurrent(tabId, origin))
+          );
+        },
+        prepareCache,
+      );
+      if (!permitted || !lifecycle.isCurrent(context)) return;
       const { result } = await coordinator.analyze(origin, { signal: context.signal });
       await cache.flush();
       const latest = await browser.storage.local.get(BACKGROUND_ANALYSIS_ENABLED_KEY);
@@ -392,7 +401,7 @@ export default defineBackground(() => {
         if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
         return { ok: true, result, source };
       }
-      await ready;
+      await prepareCache();
       if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
       const { result, source } = await coordinator.analyze(request.origin, {
         forceRefresh: request.forceRefresh,
@@ -525,55 +534,25 @@ export default defineBackground(() => {
 
   browser.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    const backgroundChanged = changes[BACKGROUND_ANALYSIS_ENABLED_KEY];
-    if (backgroundChanged) {
-      if (backgroundChanged.newValue !== true) {
-        stopBackgroundAnalysis();
-      } else {
-        // Analyze the current active tab after the user enables monitoring.
-        void browser.tabs
-          .query({ active: true, currentWindow: true })
-          .then((tabs) => {
-            const tab = tabs[0];
-            if (tab?.id !== undefined && tab.url && !tab.incognito) {
-              void analyzeActiveOrigin(tab.url, tab.id);
-            }
-          })
-          .catch((error: unknown) => console.debug('[PhishGuard] Could not read tab:', error));
-      }
+    const effects = planBackgroundPreferenceChange(changes);
+    if (effects.stop) {
+      stopBackgroundAnalysis();
+    } else {
+      if (effects.hideWarnings) hideAllWarnings();
+      if (effects.clearNotifications) notifiedOrigins.clear();
     }
-    const inPageChange = changes[IN_PAGE_WARNINGS_ENABLED_KEY];
-    if (inPageChange) {
-      if (inPageChange.newValue !== true) {
-        hideAllWarnings();
-      } else {
-        // If the current domain is already cached, show its warning immediately.
-        void browser.tabs
-          .query({ active: true, currentWindow: true })
-          .then((tabs) => {
-            const tab = tabs[0];
-            if (tab?.id !== undefined && tab.url && !tab.incognito) {
-              void analyzeActiveOrigin(tab.url, tab.id);
-            }
-          })
-          .catch(() => undefined);
-      }
-    }
-    const notificationChange = changes[THREAT_NOTIFICATIONS_ENABLED_KEY];
-    if (notificationChange?.newValue === false) {
-      notifiedOrigins.clear();
-    } else if (notificationChange?.newValue === true) {
-      // A suspicious classification might already be in the in-memory cache.
-      void browser.tabs
-        .query({ active: true, currentWindow: true })
-        .then((tabs) => {
-          const tab = tabs[0];
-          if (tab?.id !== undefined && tab.url && !tab.incognito) {
-            void analyzeActiveOrigin(tab.url, tab.id);
-          }
-        })
-        .catch((error: unknown) => console.debug('[PhishGuard] Could not read tab:', error));
-    }
+    if (!effects.inspectActiveTab) return;
+
+    // One inspection for the whole storage event, even when multiple opt-ins changed.
+    void browser.tabs
+      .query({ active: true, currentWindow: true })
+      .then((tabs) => {
+        const tab = tabs[0];
+        if (tab?.id !== undefined && tab.url && !tab.incognito) {
+          void analyzeActiveOrigin(tab.url, tab.id);
+        }
+      })
+      .catch((error: unknown) => console.debug('[PhishGuard] Could not read tab:', error));
   });
 
   browser.permissions.onRemoved.addListener(({ permissions, origins }) => {
