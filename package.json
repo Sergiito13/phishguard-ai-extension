@@ -21,6 +21,7 @@
     "test:run": "vitest run",
     "test:watch": "vitest --watch",
     "benchmark": "bun benchmarks/run.ts",
+    "benchmark:check": "bun benchmarks/run.ts --check",
     "assets:generate": "bun scripts/generate-static-assets.mjs",
     "assets:validate": "bun scripts/validate-static-assets.mjs"
   },

@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import process from 'node:process';
 import { measureBundle } from './bundle';
+import { BUNDLE_BUDGETS, checkPerformanceBudgets, EXPECTED_COUNTERS } from './budgets';
 import { measureWorkloads } from './workloads';
 
 async function main() {
@@ -11,6 +12,8 @@ async function main() {
     firefox: measureBundle('.output/firefox-mv2'),
   };
   const workloads = await measureWorkloads();
+  const enforced = process.argv.includes('--check');
+  const violations = checkPerformanceBudgets(bundles, workloads.counters);
   const report = {
     schemaVersion: 2,
     environment: {
@@ -23,6 +26,13 @@ async function main() {
     },
     bundles,
     workloads,
+    budgetCheck: {
+      enforced,
+      passed: violations.length === 0,
+      bundleLimits: BUNDLE_BUDGETS,
+      expectedCounters: EXPECTED_COUNTERS,
+      violations,
+    },
   };
   writeFileSync('stats-performance.json', `${JSON.stringify(report, null, 2)}\n`);
   console.table(
@@ -45,6 +55,13 @@ async function main() {
   console.table(workloads.counters);
   console.table(workloads.memory);
   console.log('Report: stats-performance.json');
+  if (violations.length === 0) {
+    console.log('[PASS] Performance budgets (Chrome MV3 and Firefox MV2)');
+  } else {
+    for (const violation of violations) console.error(`[FAIL] ${violation}`);
+    if (enforced) process.exitCode = 1;
+    else console.warn('Performance budgets are informational without --check.');
+  }
 }
 
 void main().catch((error: unknown) => {

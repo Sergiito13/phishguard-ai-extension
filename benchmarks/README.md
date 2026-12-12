@@ -47,3 +47,15 @@ Browser cold/warm popup startup, real extension storage IPC, service-worker life
 and retained heap profiling require separate browser measurements in later phases.
 Do not treat this report as an end-to-end browser benchmark or impose timing thresholds
 on shared CI runners before collecting a reproducible baseline.
+
+## Enforce performance budgets
+
+After rebuilding both browsers, run `bun run benchmark:check`. It measures the
+current output directories and synthetic workloads again, rather than trusting a
+saved report. It exits nonzero for any budget violation or benchmark failure.
+The existing `bun run benchmark` remains available for informational measurements
+(the original workload assertions still apply). Both commands include the limits,
+expected counters and outcome in the `budgetCheck` section of the JSON report.
+
+See [performance regression policy](../docs/performance-regression.md) for the
+limits and the procedure to investigate a failed check.

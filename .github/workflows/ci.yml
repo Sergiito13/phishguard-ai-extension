@@ -60,3 +60,6 @@ jobs:
 
       - name: Validate optimized static assets
         run: bun run assets:validate
+
+      - name: Validate performance budgets
+        run: bun run benchmark:check
