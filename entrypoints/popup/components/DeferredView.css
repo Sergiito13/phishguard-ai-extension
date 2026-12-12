@@ -1,0 +1,14 @@
+.deferred-view {
+  display: grid;
+  align-content: center;
+  min-height: 160px;
+  padding: 16px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.deferred-view p {
+  margin: 0;
+}

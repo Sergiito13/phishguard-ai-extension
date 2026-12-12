@@ -2,7 +2,7 @@ import { InfoCircle, OpenNewWindow, ShieldCheck, WarningTriangle } from 'iconoir
 import { useTranslation } from 'react-i18next';
 import { browser } from 'wxt/browser';
 
-import { API_BASE_URL } from '../../../lib/api/analysis';
+import { API_BASE_URL } from '../../../lib/api/analysisContract';
 import { useApiHealth } from '../hooks/useApiHealth';
 import type { AnalysisPreferencesState } from '../hooks/useAnalysisPreferences';
 import type { AnalysisHistoryState } from '../hooks/useAnalysisHistory';

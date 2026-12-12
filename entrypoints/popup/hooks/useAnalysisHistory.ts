@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 
 import {
@@ -51,9 +51,11 @@ async function sendHistoryRequest(
   command: HistoryCommand,
   current: () => boolean,
 ): Promise<Record<string, unknown>> {
+  if (!current()) throw new Error('History session ended');
   await ensureCurrentContext(context);
   if (!current()) throw new Error('History session ended');
   const response: unknown = await browser.runtime.sendMessage({ ...command, context });
+  if (!current()) throw new Error('History session ended');
   await ensureCurrentContext(context);
   if (!current() || !response || typeof response !== 'object' || Array.isArray(response)) {
     throw new Error('History request rejected');
@@ -76,7 +78,8 @@ export function useAnalysisHistory(context: HistoryContext | undefined) {
       ? snapshot.state
       : initialState;
 
-  useEffect(() => {
+  // Invalidate sessions during commit, before a hidden view can publish stale work.
+  useLayoutEffect(() => {
     if (!context) return;
     const update: HistorySession['update'] = (fn) => {
       setSnapshot((previous) => ({
@@ -128,9 +131,9 @@ export function useAnalysisHistory(context: HistoryContext | undefined) {
     browser.storage.onChanged.addListener(onChanged);
     void sync.refresh();
     return () => {
-      browser.storage.onChanged.removeListener(onChanged);
-      sync.dispose();
       if (current()) sessionRef.current = null;
+      sync.dispose();
+      browser.storage.onChanged.removeListener(onChanged);
     };
   }, [context]);
 

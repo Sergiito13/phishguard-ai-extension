@@ -1,0 +1,60 @@
+import { lazy } from 'react';
+import type { HistoryContext } from '../../../lib/history/historyAccess';
+import type { HistoryView } from '../../../lib/history/historyView';
+import { useAnalysisHistory } from '../hooks/useAnalysisHistory';
+import type { useAnalysisPreferences } from '../hooks/useAnalysisPreferences';
+import { DeferredView } from './DeferredView';
+
+const SettingsPage = lazy(() =>
+  import('./SettingsPage').then((module) => ({ default: module.SettingsPage })),
+);
+const HistoryPage = lazy(() =>
+  import('./HistoryPage').then((module) => ({ default: module.HistoryPage })),
+);
+
+interface HistoryViewsProps {
+  view: HistoryView;
+  context: HistoryContext | undefined;
+  preferences: ReturnType<typeof useAnalysisPreferences>;
+  onBack: () => void;
+  onOpenSettings: () => void;
+  onOpenHistory: () => void;
+}
+
+/** Mounted only on demand; both secondary views share the same history session. */
+export function HistoryViews({
+  view,
+  context,
+  preferences,
+  onBack,
+  onOpenSettings,
+  onOpenHistory,
+}: HistoryViewsProps) {
+  const { state: history, setEnabled, removeEntry, clearHistory } = useAnalysisHistory(context);
+
+  return view === 'settings' ? (
+    <DeferredView key="settings" onBack={onBack}>
+      <SettingsPage
+        onBack={onBack}
+        preferences={preferences.state}
+        onAutomaticAnalysisChange={preferences.setAutoAnalyzeOnOpen}
+        onBackgroundAnalysisChange={preferences.setBackgroundAnalysisEnabled}
+        onThreatNotificationsChange={preferences.setThreatNotificationsEnabled}
+        onInPageWarningsChange={preferences.setInPageWarningsEnabled}
+        history={history}
+        onHistoryChange={setEnabled}
+        onViewHistory={onOpenHistory}
+      />
+    </DeferredView>
+  ) : (
+    <DeferredView key="history" onBack={onBack}>
+      <HistoryPage
+        history={history}
+        onBack={onBack}
+        onOpenSettings={onOpenSettings}
+        onDelete={removeEntry}
+        onClear={clearHistory}
+      />
+    </DeferredView>
+  );
+}

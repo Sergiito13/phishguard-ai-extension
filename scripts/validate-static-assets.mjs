@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import console from 'node:console';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath, URL } from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const weights = [400, 500, 600, 700];
+const fontPackage = join(root, 'node_modules', '@fontsource', 'geist-sans');
+const originalFlag = await readFile(
+  join(root, 'node_modules', 'flag-icons', 'flags', '4x3', 'es.svg'),
+);
+const flag = await readFile(join(root, 'public', 'flags', 'es.png'));
+assert.ok(flag.length >= 24, 'Invalid PNG');
+assert.equal(flag.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+assert.equal(flag.readUInt32BE(16), 240);
+assert.equal(flag.readUInt32BE(20), 180);
+assert.ok(flag.length < originalFlag.length, 'Flag is not smaller than the original SVG');
+
+for (const browser of ['chrome-mv3', 'firefox-mv2']) {
+  const directory = join(root, '.output', browser);
+  const assets = join(directory, 'assets');
+  const entries = await readdir(assets);
+  const fonts = entries.filter((name) => /\.(woff2?|ttf|otf)$/i.test(name));
+  assert.equal(fonts.length, weights.length, `${browser}: unexpected font count`);
+  assert.ok(
+    fonts.every((name) => name.endsWith('.woff2')),
+    `${browser}: legacy font format`,
+  );
+  let fontBytes = 0;
+  for (const weight of weights) {
+    const stem = `geist-sans-latin-${weight}-normal`;
+    const matches = fonts.filter((name) => name.startsWith(`${stem}-`));
+    assert.equal(matches.length, 1, `${browser}: missing or duplicate weight ${weight}`);
+    const [compiled, original] = await Promise.all([
+      readFile(join(assets, matches[0])),
+      readFile(join(fontPackage, 'files', `${stem}.woff2`)),
+    ]);
+    assert.ok(compiled.equals(original), `${browser}: font bytes changed for ${weight}`);
+    fontBytes += compiled.length;
+  }
+  assert.ok(
+    !entries.some((name) => /^es(?:-[^/]+)?\.svg$/i.test(name)),
+    `${browser}: original Spanish SVG still bundled`,
+  );
+  assert.ok(
+    (await readFile(join(directory, 'flags', 'es.png'))).equals(flag),
+    `${browser}: missing or changed PNG`,
+  );
+  for (const license of ['geist-sans.txt', 'flag-icons.txt']) {
+    const text = await readFile(join(directory, 'licenses', license), 'utf8');
+    assert.ok(text.trim().length > 0, `${browser}: missing license ${license}`);
+  }
+  console.log(
+    `[PASS] ${browser}: four original WOFF2 fonts (${fontBytes} bytes), Spanish PNG (${flag.length} bytes), licenses`,
+  );
+}

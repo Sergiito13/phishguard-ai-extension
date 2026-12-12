@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Globe, ShieldCheck, WarningTriangle, InfoCircle } from 'iconoir-react';
 import { useTranslation } from 'react-i18next';
 
@@ -10,7 +11,11 @@ interface AnalysisResultProps {
   onShowDetails: () => void;
 }
 
-export function AnalysisResult({ result, hostname, onShowDetails }: AnalysisResultProps) {
+export const AnalysisResult = memo(function AnalysisResult({
+  result,
+  hostname,
+  onShowDetails,
+}: AnalysisResultProps) {
   const { t, i18n } = useTranslation();
   const isPhishing = result.prediction === 'potential_phishing';
   const status = isPhishing ? 'potential-phishing' : 'not-flagged';
@@ -88,4 +93,4 @@ export function AnalysisResult({ result, hostname, onShowDetails }: AnalysisResu
       </button>
     </section>
   );
-}
+});

@@ -14,6 +14,8 @@ export class SessionCache extends AnalysisCache {
   private queue: Promise<void> = Promise.resolve();
   private initialization?: Promise<void>;
   private revision = 0;
+  private writeQueued = false;
+  private restoring = false;
 
   constructor(
     private readonly storage?: SessionStorage,
@@ -30,7 +32,14 @@ export class SessionCache extends AnalysisCache {
     this.initialization = this.enqueue(async () => {
       const stored = await this.storage?.get(SESSION_CACHE_KEY);
       if (revision !== this.revision || !stored) return;
-      super.restore(stored[SESSION_CACHE_KEY]);
+      // restore() calls the virtual set() for each entry. Persist the final,
+      // validated snapshot once, without enqueuing a write per restored entry.
+      this.restoring = true;
+      try {
+        super.restore(stored[SESSION_CACHE_KEY]);
+      } finally {
+        this.restoring = false;
+      }
       await this.write();
     });
     return this.initialization;
@@ -51,8 +60,16 @@ export class SessionCache extends AnalysisCache {
   }
 
   private changed(): void {
+    if (this.restoring) return;
     this.revision++;
-    if (this.storage) void this.enqueue(() => this.write());
+    if (!this.storage || this.writeQueued) return;
+    this.writeQueued = true;
+    void this.enqueue(async () => {
+      // Coalesce all mutations before this task starts. Release the flag before
+      // snapshotting so mutations during storage I/O schedule a trailing write.
+      this.writeQueued = false;
+      await this.write();
+    });
   }
 
   override get(url: string) {

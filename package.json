@@ -19,13 +19,16 @@
     "postinstall": "wxt prepare",
     "test": "vitest",
     "test:run": "vitest run",
-    "test:watch": "vitest --watch"
+    "test:watch": "vitest --watch",
+    "benchmark": "bun benchmarks/run.ts",
+    "benchmark:check": "bun benchmarks/run.ts --check",
+    "assets:generate": "bun scripts/generate-static-assets.mjs",
+    "assets:validate": "bun scripts/validate-static-assets.mjs"
   },
   "dependencies": {
     "@fontsource/geist-sans": "^5.3.0",
     "flag-icons": "^7.6.0",
     "i18next": "^27.2.9",
-    "i18next-browser-languagedetector": "^8.3.1",
     "iconoir-react": "^7.12.2",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
@@ -41,6 +44,7 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-react-hooks": "^7.1.1",
     "prettier": "^3.10.1",
+    "sharp": "0.35.5",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.73.0",
     "vitest": "^5.1.2",

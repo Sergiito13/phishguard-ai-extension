@@ -1,4 +1,8 @@
 {
+  "popup": {
+    "loadingView": "Cargando vista…",
+    "viewLoadError": "No se pudo cargar esta vista. Cierra y vuelve a abrir la extensión para intentarlo de nuevo."
+  },
   "header": {
     "subtitle": "Protección inteligente contra el phishing",
     "selectLanguage": "Seleccionar idioma",
@@ -135,7 +139,7 @@
       "address": "Dirección local",
       "checkButton": "Comprobar conexión",
       "checkingButton": "Comprobando…",
-      "healthNote": "Se comprueba el servicio FastAPI, no la disponibilidad del modelo ML."
+      "healthNote": "Muestra la última comprobación del servicio FastAPI, no la disponibilidad del modelo ML."
     },
     "privacy": {
       "title": "Privacidad y seguridad",

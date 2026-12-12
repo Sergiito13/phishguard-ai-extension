@@ -7,6 +7,7 @@ import {
   THREAT_NOTIFICATIONS_ENABLED_KEY,
   IN_PAGE_WARNINGS_ENABLED_KEY,
 } from '../../../lib/preferences/analysisPreferences';
+import { loadAnalysisPreferences } from '../../../lib/preferences/loadAnalysisPreferences';
 
 export interface AnalysisPreferencesState {
   status: 'loading' | 'ready' | 'saving' | 'error';
@@ -34,70 +35,30 @@ export function useAnalysisPreferences() {
   const [state, setState] = useState<AnalysisPreferencesState>(initialState);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
 
     async function loadPreferences() {
       try {
-        const stored = await browser.storage.local.get([
-          AUTO_ANALYZE_ON_OPEN_KEY,
-          BACKGROUND_ANALYSIS_ENABLED_KEY,
-          THREAT_NOTIFICATIONS_ENABLED_KEY,
-          IN_PAGE_WARNINGS_ENABLED_KEY,
-          IN_PAGE_WARNINGS_ENABLED_KEY,
-        ]);
-        const storedBackgroundEnabled = stored[BACKGROUND_ANALYSIS_ENABLED_KEY] === true;
-        const permissionGranted = storedBackgroundEnabled
-          ? await browser.permissions.contains({ permissions: ['tabs'] })
-          : false;
-
-        const alertsStored = stored[THREAT_NOTIFICATIONS_ENABLED_KEY] === true;
-        const notificationsGranted = alertsStored
-          ? await browser.permissions.contains({ permissions: ['notifications'] })
-          : false;
-
-        const inPageStored = stored[IN_PAGE_WARNINGS_ENABLED_KEY] === true;
-        const inPageGranted = inPageStored
-          ? await browser.permissions.contains({
-              permissions: ['scripting'],
-              origins: ['http://*/*', 'https://*/*'],
-            })
-          : false;
-
-        if (inPageStored && !inPageGranted) {
-          await browser.storage.local.set({ [IN_PAGE_WARNINGS_ENABLED_KEY]: false });
-        }
-
-        if (alertsStored && !notificationsGranted) {
-          await browser.storage.local.set({ [THREAT_NOTIFICATIONS_ENABLED_KEY]: false });
-        }
-
-        // Permission might have been revoked from the browser settings.
-        if (storedBackgroundEnabled && !permissionGranted) {
-          await browser.storage.local.set({ [BACKGROUND_ANALYSIS_ENABLED_KEY]: false });
-        }
-
-        if (!cancelled) {
-          setState({
-            status: 'ready',
-            autoAnalyzeOnOpen: stored[AUTO_ANALYZE_ON_OPEN_KEY] === true,
-            backgroundAnalysisEnabled: storedBackgroundEnabled && permissionGranted,
-            threatNotificationsEnabled: alertsStored && notificationsGranted,
-            inPageWarningsEnabled: inPageStored && inPageGranted,
-            permissionDenied: false,
-            notificationsPermissionDenied: false,
-            inPagePermissionDenied: false,
-          });
+        const preferences = await loadAnalysisPreferences(
+          {
+            read: (keys) => browser.storage.local.get(keys),
+            contains: (query) => browser.permissions.contains(query),
+            write: (changes) => browser.storage.local.set(changes),
+          },
+          controller.signal,
+        );
+        if (preferences && !controller.signal.aborted) {
+          setState({ ...initialState, ...preferences, status: 'ready' });
         }
       } catch (error) {
+        if (controller.signal.aborted) return;
         console.error('Unable to load PhishGuard analysis preferences', error);
-        if (!cancelled) setState({ ...initialState, status: 'error' });
+        setState({ ...initialState, status: 'error' });
       }
     }
 
     void loadPreferences();
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, []);
 
   const setAutoAnalyzeOnOpen = useCallback(

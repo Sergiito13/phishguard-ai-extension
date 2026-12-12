@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PopupHeader } from './components/PopupHeader';
@@ -6,40 +6,35 @@ import { CurrentWebsite } from './components/CurrentWebsite';
 import { ScanStatus } from './components/ScanStatus';
 import { ScanButton } from './components/ScanButton';
 import { AnalysisResult } from './components/AnalysisResult';
-import { AnalysisDetails } from './components/AnalysisDetails';
-import { SettingsPage } from './components/SettingsPage';
-import { HistoryPage } from './components/HistoryPage';
+import { DeferredView } from './components/DeferredView';
+import { HistoryViews } from './components/HistoryViews';
+import { resolveHistoryView, type PopupView } from '../../lib/history/historyView';
 
 import { useActiveTab } from './hooks/useActiveTab';
 import { useAnalysisPreferences } from './hooks/useAnalysisPreferences';
-import { useAnalysisHistory } from './hooks/useAnalysisHistory';
 import { useUrlAnalysis } from './hooks/useUrlAnalysis';
 import type { ScanStatusType } from './components/ScanStatus';
 
+// Preserve the existing stylesheet order and outer layout during lazy loading.
+import './SettingsPage.css';
+import './BackgroundAnalysis.css';
+import './HistoryPage.css';
 import './App.css';
 import './AnalysisResult.css';
 import './CompactLayout.css';
 
+const AnalysisDetails = lazy(() =>
+  import('./components/AnalysisDetails').then((module) => ({ default: module.AnalysisDetails })),
+);
+
 type ResultView = 'summary' | 'details';
-type PopupView = 'analysis' | 'settings' | 'history';
 
 function App() {
   const { t } = useTranslation();
   const website = useActiveTab();
   const { state: analysis, analyze } = useUrlAnalysis(website);
-  const {
-    state: preferences,
-    setAutoAnalyzeOnOpen,
-    setBackgroundAnalysisEnabled,
-    setThreatNotificationsEnabled,
-    setInPageWarningsEnabled,
-  } = useAnalysisPreferences();
-  const {
-    state: history,
-    setEnabled: setHistoryEnabled,
-    removeEntry,
-    clearHistory,
-  } = useAnalysisHistory(website.historyContext);
+  const preferenceControls = useAnalysisPreferences();
+  const preferences = preferenceControls.state;
 
   const automaticScanDecisionTaken = useRef(false);
   const hasOpenedSettings = useRef(false);
@@ -77,9 +72,10 @@ function App() {
     website.status === 'ready' && analysis.status === 'success' ? analysis.result : null;
   const hasResult = result !== null;
   const isDetailsView = hasResult && resultView === 'details';
-  const isSettingsView = popupView === 'settings';
-  const historyAvailable = history.status !== 'unavailable';
-  const isHistoryView = popupView === 'history' && historyAvailable;
+  const historyAvailable = website.historyContext !== undefined;
+  const historyView = resolveHistoryView(popupView, website.historyContext);
+  const isSettingsView = historyView === 'settings';
+  const isHistoryView = historyView === 'history';
 
   let scanStatus: ScanStatusType = 'idle';
   if (website.status === 'loading') scanStatus = 'loading';
@@ -109,16 +105,18 @@ function App() {
     void analyze(true);
   }
 
-  function toggleSettings() {
+  const toggleSettings = useCallback(() => {
     hasOpenedSettings.current = true;
     setPopupView((current) => (current === 'settings' ? 'analysis' : 'settings'));
-  }
+  }, []);
 
-  function toggleHistory() {
+  const toggleHistory = useCallback(() => {
     if (!historyAvailable) return;
     hasOpenedSettings.current = true;
     setPopupView((current) => (current === 'history' ? 'analysis' : 'history'));
-  }
+  }, [historyAvailable]);
+
+  const showDetails = useCallback(() => setResultView('details'), []);
 
   const popupClassName = isHistoryView
     ? 'popup popup--history'
@@ -141,40 +139,31 @@ function App() {
       />
 
       <main className="popup-content">
-        {isSettingsView ? (
-          <SettingsPage
+        {historyView ? (
+          <HistoryViews
+            view={historyView}
+            context={website.historyContext}
+            preferences={preferenceControls}
             onBack={() => setPopupView('analysis')}
-            preferences={preferences}
-            onAutomaticAnalysisChange={setAutoAnalyzeOnOpen}
-            onBackgroundAnalysisChange={setBackgroundAnalysisEnabled}
-            onThreatNotificationsChange={setThreatNotificationsEnabled}
-            onInPageWarningsChange={setInPageWarningsEnabled}
-            history={history}
-            onHistoryChange={setHistoryEnabled}
-            onViewHistory={() => {
+            onOpenSettings={() => setPopupView('settings')}
+            onOpenHistory={() => {
               if (!historyAvailable) return;
               hasOpenedSettings.current = true;
               setPopupView('history');
             }}
           />
-        ) : isHistoryView ? (
-          <HistoryPage
-            history={history}
-            onBack={() => setPopupView('analysis')}
-            onOpenSettings={() => setPopupView('settings')}
-            onDelete={removeEntry}
-            onClear={clearHistory}
-          />
         ) : (
           <section className="popup-section">
             {result && website.status === 'ready' ? (
               isDetailsView ? (
-                <AnalysisDetails result={result} onBack={() => setResultView('summary')} />
+                <DeferredView key="details" onBack={() => setResultView('summary')}>
+                  <AnalysisDetails result={result} onBack={() => setResultView('summary')} />
+                </DeferredView>
               ) : (
                 <AnalysisResult
                   result={result}
                   hostname={website.hostname}
-                  onShowDetails={() => setResultView('details')}
+                  onShowDetails={showDetails}
                 />
               )
             ) : (
