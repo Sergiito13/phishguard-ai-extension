@@ -139,7 +139,7 @@
       "address": "Local address",
       "checkButton": "Check connection",
       "checkingButton": "Checking…",
-      "healthNote": "This checks the FastAPI service, not ML model availability."
+      "healthNote": "Shows the last FastAPI service check, not ML model availability."
     },
     "privacy": {
       "title": "Privacy and security",

@@ -139,7 +139,7 @@
       "address": "Dirección local",
       "checkButton": "Comprobar conexión",
       "checkingButton": "Comprobando…",
-      "healthNote": "Se comprueba el servicio FastAPI, no la disponibilidad del modelo ML."
+      "healthNote": "Muestra la última comprobación del servicio FastAPI, no la disponibilidad del modelo ML."
     },
     "privacy": {
       "title": "Privacidad y seguridad",

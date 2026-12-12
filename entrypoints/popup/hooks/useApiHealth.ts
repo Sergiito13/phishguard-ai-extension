@@ -1,67 +1,46 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { API_BASE_URL } from '../../../lib/api/analysisContract';
+import { createHealthClient, type ApiHealthResult } from '../../../lib/api/healthClient';
 
-const HEALTH_TIMEOUT_MS = 6000;
+export type ApiHealthState = { status: 'checking' } | ApiHealthResult;
 
-type ApiHealthResponse = {
-  status?: string;
-  service?: string;
-  version?: string;
-};
-
-export type ApiHealthState =
-  | { status: 'checking' }
-  | { status: 'connected'; version: string | null }
-  | { status: 'disconnected' };
+// The lazy settings module lives only in this popup document. No state is
+// transferred to the background, other windows or persistent storage.
+const health = createHealthClient();
 
 export function useApiHealth() {
   const [state, setState] = useState<ApiHealthState>({ status: 'checking' });
   const controllerRef = useRef<AbortController | null>(null);
 
-  const checkConnection = useCallback(async () => {
-    controllerRef.current?.abort();
+  const runCheck = useCallback(async (forceRefresh: boolean) => {
+    // The existing check already satisfies a concurrent request.
+    if (controllerRef.current) return;
     const controller = new AbortController();
     controllerRef.current = controller;
     setState({ status: 'checking' });
 
-    const timeout = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
-
     try {
-      const response = await fetch(`${API_BASE_URL}/health`, {
-        method: 'GET',
-        cache: 'no-store',
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-      const body = (await response.json()) as ApiHealthResponse;
-      if (body?.status !== 'healthy') throw new Error('Unhealthy API');
-
-      if (controllerRef.current === controller && !controller.signal.aborted) {
-        setState({
-          status: 'connected',
-          version: typeof body.version === 'string' ? body.version : null,
-        });
-      }
+      const result = await health.check(controller.signal, forceRefresh);
+      if (controllerRef.current === controller && !controller.signal.aborted) setState(result);
     } catch {
-      if (controllerRef.current === controller) {
+      if (controllerRef.current === controller && !controller.signal.aborted) {
         setState({ status: 'disconnected' });
       }
     } finally {
-      clearTimeout(timeout);
       if (controllerRef.current === controller) controllerRef.current = null;
     }
   }, []);
 
-  useEffect(() => {
-    void checkConnection();
+  const checkConnection = useCallback(() => runCheck(true), [runCheck]);
 
+  useEffect(() => {
+    void runCheck(false);
     return () => {
-      controllerRef.current?.abort();
+      const controller = controllerRef.current;
       controllerRef.current = null;
+      controller?.abort();
     };
-  }, [checkConnection]);
+  }, [runCheck]);
 
   return { state, checkConnection };
 }
