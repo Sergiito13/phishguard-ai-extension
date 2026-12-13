@@ -8,6 +8,24 @@ export { API_BASE_URL, AnalysisApiError } from './analysisContract';
 export const ANALYSIS_TIMEOUT_MS = 15_000;
 export const FAILURE_COOLDOWN_MS = 15_000;
 const FAILURE_LIMIT = 3;
+const MAX_RETRY_AFTER_MS = 300_000;
+
+/** Accept delay-seconds or canonical HTTP dates; bound local recovery delays. */
+function retryDelay(value: string | null, wallNow: () => number): number {
+  const header = value?.trim();
+  if (!header) return FAILURE_COOLDOWN_MS;
+  let delay: number;
+  if (/^[0-9]+$/.test(header)) {
+    delay = Number(header) * 1000;
+  } else {
+    const date = Date.parse(header);
+    if (!Number.isFinite(date) || new Date(date).toUTCString() !== header) {
+      return FAILURE_COOLDOWN_MS;
+    }
+    delay = date - wallNow();
+  }
+  return Math.min(MAX_RETRY_AFTER_MS, Math.max(FAILURE_COOLDOWN_MS, delay));
+}
 
 function cancelled(): DOMException {
   return new DOMException('Analysis cancelled', 'AbortError');
@@ -62,7 +80,10 @@ function isTransient(error: unknown): boolean {
 }
 
 /** Shared, memory-only backend protection. Cache hits bypass this client. */
-export function createAnalysisClient(now: () => number = Date.now) {
+export function createAnalysisClient(
+  now: () => number = () => performance.now(),
+  wallNow: () => number = Date.now,
+) {
   let failures = 0;
   let blockedUntil = 0;
   let probing = false;
@@ -96,6 +117,7 @@ export function createAnalysisClient(now: () => number = Date.now) {
     signal?.addEventListener('abort', onAbort, { once: true });
     if (signal?.aborted) onAbort();
 
+    let cooldown = FAILURE_COOLDOWN_MS;
     const request = async (): Promise<AnalysisResponse> => {
       const body: AnalysisRequest = { url: normalized.requestUrl };
       let response: Response;
@@ -111,6 +133,9 @@ export function createAnalysisClient(now: () => number = Date.now) {
         throw new AnalysisApiError('errors.connection', undefined, { cause: error });
       }
       if (!response.ok) {
+        if (response.status === 429 || response.status === 503) {
+          cooldown = retryDelay(response.headers.get('Retry-After'), wallNow);
+        }
         if (response.status === 422) throw new AnalysisApiError('errors.invalidUrl');
         if (response.status === 503) throw new AnalysisApiError('errors.modelUnavailable');
         throw new AnalysisApiError('errors.http', { status: response.status });
@@ -143,7 +168,7 @@ export function createAnalysisClient(now: () => number = Date.now) {
               (error.translationKey === 'errors.modelUnavailable' ||
                 error.interpolation?.status === 429))
           ) {
-            blockedUntil = now() + FAILURE_COOLDOWN_MS;
+            blockedUntil = now() + cooldown;
             generation++;
           }
         } else if (isProbe) {
