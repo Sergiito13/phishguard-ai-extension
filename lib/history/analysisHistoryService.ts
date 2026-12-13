@@ -1,3 +1,4 @@
+import { StorageDeadline, StorageDeadlineError } from '../storage/storageDeadline';
 import type { AnalysisResponse } from '../../types/analysis';
 import {
   HISTORY_ENABLED_KEY,
@@ -16,6 +17,10 @@ export interface HistoryStorage {
 export class AnalysisHistoryService {
   private queue: Promise<void> = Promise.resolve();
   private generation = 0;
+  private recordingSuspended = false;
+  private consentRevision = 0;
+  private readonly reads = new StorageDeadline();
+  private readonly writes = new StorageDeadline();
 
   constructor(private readonly storage: HistoryStorage) {}
 
@@ -28,13 +33,35 @@ export class AnalysisHistoryService {
     return next;
   }
 
+  private read(keys: string[]): Promise<Record<string, unknown>> {
+    if (this.writes.pending) return Promise.reject(new StorageDeadlineError('pending'));
+    return this.reads.run(() => this.storage.get(keys));
+  }
+
+  private write(values: Record<string, unknown>): Promise<void> {
+    return this.writes.run(() => this.storage.set(values));
+  }
+
+  readSnapshot() {
+    return this.enqueue(async () => {
+      const stored = await this.read([HISTORY_ENABLED_KEY, HISTORY_ENTRIES_KEY]);
+      return {
+        enabled: stored[HISTORY_ENABLED_KEY] === true,
+        entries: parseHistoryEntries(stored[HISTORY_ENTRIES_KEY]),
+      };
+    });
+  }
+
   /** Capture consent before starting a network analysis. Fail closed on read errors. */
   async begin(): Promise<number | undefined> {
     const generation = this.generation;
     try {
       return await this.enqueue(async () => {
-        const stored = await this.storage.get([HISTORY_ENABLED_KEY]);
-        return generation === this.generation && stored[HISTORY_ENABLED_KEY] === true
+        if (this.recordingSuspended) return undefined;
+        const stored = await this.read([HISTORY_ENABLED_KEY]);
+        return !this.recordingSuspended &&
+          generation === this.generation &&
+          stored[HISTORY_ENABLED_KEY] === true
           ? generation
           : undefined;
       });
@@ -49,14 +76,25 @@ export class AnalysisHistoryService {
     signal?: AbortSignal,
   ): Promise<void> {
     return this.enqueue(async () => {
-      if (signal?.aborted || generation === undefined || generation !== this.generation) return;
-      const stored = await this.storage.get([HISTORY_ENABLED_KEY, HISTORY_ENTRIES_KEY]);
-      if (signal?.aborted || generation !== this.generation || stored[HISTORY_ENABLED_KEY] !== true)
+      if (
+        this.recordingSuspended ||
+        signal?.aborted ||
+        generation === undefined ||
+        generation !== this.generation
+      )
+        return;
+      const stored = await this.read([HISTORY_ENABLED_KEY, HISTORY_ENTRIES_KEY]);
+      if (
+        this.recordingSuspended ||
+        signal?.aborted ||
+        generation !== this.generation ||
+        stored[HISTORY_ENABLED_KEY] !== true
+      )
         return;
       const entries = parseHistoryEntries(stored[HISTORY_ENTRIES_KEY]);
       const candidate = toHistoryEntry(result);
       if (entries.some((entry) => isRecentHistoryDuplicate(candidate, entry))) return;
-      await this.storage.set({
+      await this.write({
         [HISTORY_ENTRIES_KEY]: [candidate, ...entries].slice(0, HISTORY_LIMIT),
       });
     });
@@ -64,19 +102,25 @@ export class AnalysisHistoryService {
 
   setEnabled(enabled: boolean): Promise<void> {
     this.generation++;
-    return this.enqueue(() => this.storage.set({ [HISTORY_ENABLED_KEY]: enabled }));
+    const consentRevision = ++this.consentRevision;
+    // Fail closed as soon as consent changes, even if persistence fails.
+    this.recordingSuspended = true;
+    return this.enqueue(async () => {
+      await this.write({ [HISTORY_ENABLED_KEY]: enabled });
+      if (enabled && consentRevision === this.consentRevision) this.recordingSuspended = false;
+    });
   }
 
   clear(): Promise<void> {
     this.generation++;
-    return this.enqueue(() => this.storage.set({ [HISTORY_ENTRIES_KEY]: [] }));
+    return this.enqueue(() => this.write({ [HISTORY_ENTRIES_KEY]: [] }));
   }
 
   remove(id: string): Promise<void> {
     return this.enqueue(async () => {
-      const stored = await this.storage.get([HISTORY_ENTRIES_KEY]);
+      const stored = await this.read([HISTORY_ENTRIES_KEY]);
       const entries = parseHistoryEntries(stored[HISTORY_ENTRIES_KEY]);
-      await this.storage.set({ [HISTORY_ENTRIES_KEY]: entries.filter((entry) => entry.id !== id) });
+      await this.write({ [HISTORY_ENTRIES_KEY]: entries.filter((entry) => entry.id !== id) });
     });
   }
 }

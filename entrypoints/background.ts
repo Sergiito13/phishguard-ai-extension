@@ -20,7 +20,6 @@ import { ANALYSIS_PORT, serveAnalysisPort } from '../lib/analysis/analysisPort';
 import { parseRuntimeMessage } from '../lib/analysis/runtimeMessages';
 import { WarningRegistry, getDismissalTabId } from '../lib/analysis/warningDismissal';
 import { AnalysisHistoryService } from '../lib/history/analysisHistoryService';
-import { readHistoryData } from '../lib/history/analysisHistory';
 import { handleHistoryRequest } from '../lib/history/historyAccess';
 import {
   BACKGROUND_ANALYSIS_ENABLED_KEY,
@@ -499,7 +498,7 @@ export default defineBackground(() => {
           return tab;
         },
         {
-          read: readHistoryData,
+          read: () => history.readSnapshot(),
           setEnabled: (enabled) => history.setEnabled(enabled),
           remove: (id) => history.remove(id),
           clear: () => history.clear(),
