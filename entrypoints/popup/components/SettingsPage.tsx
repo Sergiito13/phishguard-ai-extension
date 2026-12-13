@@ -12,6 +12,7 @@ import '../BackgroundAnalysis.css';
 interface SettingsPageProps {
   onBack: () => void;
   preferences: AnalysisPreferencesState;
+  onRetryPreferences: () => Promise<void>;
   onAutomaticAnalysisChange: (enabled: boolean) => Promise<void>;
   onBackgroundAnalysisChange: (enabled: boolean) => Promise<void>;
   onThreatNotificationsChange: (enabled: boolean) => Promise<void>;
@@ -27,6 +28,7 @@ const REPOSITORY_URL = 'https://github.com/Sergiito13/phishguard-ai-extension';
 export function SettingsPage({
   onBack,
   preferences,
+  onRetryPreferences,
   onAutomaticAnalysisChange,
   onBackgroundAnalysisChange,
   onThreatNotificationsChange,
@@ -62,7 +64,10 @@ export function SettingsPage({
         <h2 id="settings-preferences-title" className="settings-page__section-title">
           {t('settings.preferences.title')}
         </h2>
-        <div className="settings-page__card settings-page__preference-group">
+        <div
+          className="settings-page__card settings-page__preference-group"
+          aria-busy={preferences.status === 'loading' || preferences.status === 'saving'}
+        >
           <div className="settings-page__preference">
             <div className="settings-page__preference-copy">
               <strong>{t('settings.preferences.autoAnalyzeLabel')}</strong>
@@ -218,9 +223,18 @@ export function SettingsPage({
           </p>
         )}
         {preferences.status === 'error' && (
-          <p className="settings-page__preference-error" role="alert">
-            {t('settings.preferences.storageError')}
-          </p>
+          <div>
+            <p className="settings-page__preference-error" role="alert">
+              {t('settings.preferences.storageError')}
+            </p>
+            <button
+              type="button"
+              className="settings-page__check-button"
+              onClick={() => void onRetryPreferences()}
+            >
+              {t('settings.preferences.retry')}
+            </button>
+          </div>
         )}
       </section>
 

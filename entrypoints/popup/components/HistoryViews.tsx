@@ -37,6 +37,7 @@ export function HistoryViews({
       <SettingsPage
         onBack={onBack}
         preferences={preferences.state}
+        onRetryPreferences={preferences.retryPreferences}
         onAutomaticAnalysisChange={preferences.setAutoAnalyzeOnOpen}
         onBackgroundAnalysisChange={preferences.setBackgroundAnalysisEnabled}
         onThreatNotificationsChange={preferences.setThreatNotificationsEnabled}
