@@ -107,6 +107,15 @@
     "invalidScore": "The server returned an invalid score.",
     "unexpected": "An unexpected error occurred."
   },
+  "recovery": {
+    "cooldown": "The service is temporarily limited. Wait before analyzing again.",
+    "rateLimited": "The request limit was reached (HTTP {{status}}). Wait before analyzing again.",
+    "modelUnavailable": "The model is temporarily unavailable. Try again later.",
+    "authorization": "Server access was denied (HTTP {{status}}). Check authorization before analyzing again.",
+    "server": "The server failed (HTTP {{status}}). Try again later.",
+    "httpClient": "The server rejected the request (HTTP {{status}}). Check the configuration before analyzing again.",
+    "invalidResponse": "The analysis response could not be validated. Check the service before analyzing again."
+  },
   "footer": {
     "poweredBy": "Powered by PhishGuard AI"
   },

@@ -181,6 +181,7 @@ function App() {
                 disabledReason={disabledReason}
                 isScanning={isScanning}
                 hasResult={hasResult}
+                retryableError={analysis.status === 'error' && analysis.retryable}
               />
             )}
           </section>

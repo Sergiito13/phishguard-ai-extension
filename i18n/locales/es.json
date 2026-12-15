@@ -107,6 +107,15 @@
     "invalidScore": "El servidor ha devuelto una puntuación no válida.",
     "unexpected": "Se ha producido un error inesperado."
   },
+  "recovery": {
+    "cooldown": "El servicio está temporalmente limitado. Espera antes de volver a analizar.",
+    "rateLimited": "Se alcanzó el límite de solicitudes (HTTP {{status}}). Espera antes de volver a analizar.",
+    "modelUnavailable": "El modelo no está disponible temporalmente. Inténtalo más tarde.",
+    "authorization": "Acceso al servidor denegado (HTTP {{status}}). Revisa la autorización antes de volver a analizar.",
+    "server": "El servidor ha fallado (HTTP {{status}}). Inténtalo más tarde.",
+    "httpClient": "El servidor rechazó la solicitud (HTTP {{status}}). Revisa la configuración antes de volver a analizar.",
+    "invalidResponse": "No se pudo validar la respuesta del análisis. Revisa el servicio antes de volver a analizar."
+  },
   "footer": {
     "poweredBy": "Powered by PhishGuard AI"
   },
