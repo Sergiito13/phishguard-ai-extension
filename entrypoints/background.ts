@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 
-import { AnalysisApiError, createAnalysisClient } from '../lib/api/analysis';
+import { createAnalysisClient } from '../lib/api/analysis';
+import { toAnalysisErrorReply } from '../lib/api/errorClassification';
 import { AnalysisCoordinator } from '../lib/analysis/analysisCoordinator';
 import { AnalysisLifecycle } from '../lib/analysis/analysisLifecycle';
 import { SessionCache } from '../lib/analysis/sessionCache';
@@ -408,14 +409,7 @@ export default defineBackground(() => {
       if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
       return { ok: true, result, source };
     } catch (error) {
-      if (error instanceof AnalysisApiError) {
-        return {
-          ok: false,
-          translationKey: error.translationKey,
-          interpolation: error.interpolation,
-        };
-      }
-      return { ok: false, translationKey: 'errors.unexpected' };
+      return toAnalysisErrorReply(error);
     } finally {
       signal.removeEventListener('abort', cancel);
       browser.tabs.onUpdated.removeListener(updated);

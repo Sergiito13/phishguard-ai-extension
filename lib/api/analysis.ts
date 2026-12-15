@@ -8,6 +8,7 @@ import {
 import type { AnalysisRequest, AnalysisResponse } from '../../types/analysis';
 import { normalizeOrigin } from '../analysis/normalizeOrigin';
 import { API_BASE_URL, AnalysisApiError } from './analysisContract';
+import { classifyAnalysisError } from './errorClassification';
 
 // Preserve the existing public API and error class identity for consumers and tests.
 export { API_BASE_URL, AnalysisApiError } from './analysisContract';
@@ -69,19 +70,6 @@ function validateResponse(value: unknown, origin: string, requestUrl: string): A
     model_version: result.model_version,
     features_analyzed: result.features_analyzed,
   };
-}
-
-function isTransient(error: unknown): boolean {
-  if (!(error instanceof AnalysisApiError)) return false;
-  const status = error.interpolation?.status;
-  return (
-    ['errors.connection', 'errors.timeout', 'errors.modelUnavailable'].includes(
-      error.translationKey,
-    ) ||
-    (error.translationKey === 'errors.http' &&
-      typeof status === 'number' &&
-      (status === 429 || status >= 500))
-  );
 }
 
 /** Per-client backend protection. Cache hits bypass this client. */
@@ -197,21 +185,16 @@ export function createAnalysisClient(
       return result;
     } catch (error) {
       if (!signal?.aborted && generation === currentGeneration) {
-        if (isTransient(error)) {
+        const failure = classifyAnalysisError(error);
+        if (failure.breakerAction !== 'ignore') {
           failures++;
-          if (
-            isProbe ||
-            failures >= FAILURE_LIMIT ||
-            (error instanceof AnalysisApiError &&
-              (error.translationKey === 'errors.modelUnavailable' ||
-                error.interpolation?.status === 429))
-          ) {
+          if (isProbe || failures >= FAILURE_LIMIT || failure.breakerAction === 'open') {
             open(cooldown);
           } else {
             session?.save(failures);
           }
-        } else if (isProbe) {
-          // A malformed response must not reopen the circuit as healthy.
+        } else if (isProbe && failure.kind !== 'cancelled') {
+          // A failed probe is not evidence that the circuit is healthy.
           open(FAILURE_COOLDOWN_MS);
         }
       }
