@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 
-import { AnalysisApiError } from '../lib/api/analysis';
+import { AnalysisApiError, createAnalysisClient } from '../lib/api/analysis';
 import { AnalysisCoordinator } from '../lib/analysis/analysisCoordinator';
 import { AnalysisLifecycle } from '../lib/analysis/analysisLifecycle';
 import { SessionCache } from '../lib/analysis/sessionCache';
@@ -57,9 +57,16 @@ const SUCCESS_TTL_MS = 10 * 60 * 1000;
 const MAX_ALERTED_ORIGINS = 100;
 
 export default defineBackground(() => {
-  const cache = new SessionCache(browser.storage.session);
+  let session;
+  try {
+    session = browser.storage.session;
+  } catch {
+    // Session access can be denied before a storage operation even starts.
+  }
+  const cache = new SessionCache(session);
+  const regular = createAnalysisClient(undefined, undefined, session);
   const history = new AnalysisHistoryService(browser.storage.local);
-  const coordinator = new AnalysisCoordinator(cache, undefined, history);
+  const coordinator = new AnalysisCoordinator(cache, regular, history);
   const prepareCache = createBackgroundPreparation(() => cache.initialize());
   const notifiedOrigins = new Map<string, number>();
   const notifyingOrigins = new Set<string>();

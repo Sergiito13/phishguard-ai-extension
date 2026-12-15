@@ -1,3 +1,10 @@
+import type { SessionStorage } from '../analysis/sessionCache';
+import {
+  BreakerSession,
+  FAILURE_LIMIT,
+  FAILURE_COOLDOWN_MS,
+  MAX_RETRY_AFTER_MS,
+} from './breakerSession';
 import type { AnalysisRequest, AnalysisResponse } from '../../types/analysis';
 import { normalizeOrigin } from '../analysis/normalizeOrigin';
 import { API_BASE_URL, AnalysisApiError } from './analysisContract';
@@ -6,9 +13,7 @@ import { API_BASE_URL, AnalysisApiError } from './analysisContract';
 export { API_BASE_URL, AnalysisApiError } from './analysisContract';
 
 export const ANALYSIS_TIMEOUT_MS = 15_000;
-export const FAILURE_COOLDOWN_MS = 15_000;
-const FAILURE_LIMIT = 3;
-const MAX_RETRY_AFTER_MS = 300_000;
+export { FAILURE_COOLDOWN_MS };
 
 /** Accept delay-seconds or canonical HTTP dates; bound local recovery delays. */
 function retryDelay(value: string | null, wallNow: () => number): number {
@@ -79,15 +84,32 @@ function isTransient(error: unknown): boolean {
   );
 }
 
-/** Shared, memory-only backend protection. Cache hits bypass this client. */
+/** Per-client backend protection. Cache hits bypass this client. */
 export function createAnalysisClient(
   now: () => number = () => performance.now(),
   wallNow: () => number = Date.now,
+  storage?: SessionStorage,
 ) {
   let failures = 0;
-  let blockedUntil = 0;
+  let blockedUntil: number | undefined;
   let probing = false;
   let generation = 0;
+
+  const session = storage && new BreakerSession(storage, wallNow);
+  let loading = session?.read().then((state) => {
+    if (state) {
+      failures = state.failures;
+      if (state.remaining !== undefined) blockedUntil = now() + state.remaining;
+    }
+    loading = undefined;
+  });
+
+  function open(delay: number) {
+    failures = FAILURE_LIMIT;
+    blockedUntil = now() + delay;
+    generation++;
+    session?.save(failures, delay);
+  }
 
   return async function analyze(url: string, signal?: AbortSignal): Promise<AnalysisResponse> {
     if (signal?.aborted) throw cancelled();
@@ -97,8 +119,23 @@ export function createAnalysisClient(
         normalized.reason === 'invalid_url' ? 'errors.invalidUrl' : 'errors.unsupportedUrl',
       );
     }
-    if (now() < blockedUntil || probing) throw new AnalysisApiError('errors.cooldown');
-    const isProbe = blockedUntil !== 0;
+    if (loading) {
+      if (signal) {
+        const ready = loading;
+        await new Promise<void>((resolve, reject) => {
+          const abort = () => reject(cancelled());
+          signal.addEventListener('abort', abort, { once: true });
+          void ready.then(() => {
+            signal.removeEventListener('abort', abort);
+            resolve();
+          });
+        });
+      } else await loading;
+      if (signal?.aborted) throw cancelled();
+    }
+    if ((blockedUntil !== undefined && now() < blockedUntil) || probing)
+      throw new AnalysisApiError('errors.cooldown');
+    const isProbe = blockedUntil !== undefined;
     if (isProbe) probing = true;
     const currentGeneration = generation;
     const controller = new AbortController();
@@ -153,8 +190,9 @@ export function createAnalysisClient(
       const result = await Promise.race([stop, request()]);
       if (signal?.aborted) throw cancelled();
       if (generation === currentGeneration) {
+        if (failures) session?.save(0);
         failures = 0;
-        blockedUntil = 0;
+        blockedUntil = undefined;
       }
       return result;
     } catch (error) {
@@ -168,13 +206,13 @@ export function createAnalysisClient(
               (error.translationKey === 'errors.modelUnavailable' ||
                 error.interpolation?.status === 429))
           ) {
-            blockedUntil = now() + cooldown;
-            generation++;
+            open(cooldown);
+          } else {
+            session?.save(failures);
           }
         } else if (isProbe) {
           // A malformed response must not reopen the circuit as healthy.
-          blockedUntil = now() + FAILURE_COOLDOWN_MS;
-          generation++;
+          open(FAILURE_COOLDOWN_MS);
         }
       }
       throw error;
