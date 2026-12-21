@@ -4,6 +4,7 @@ import {
   HISTORY_ENABLED_KEY,
   HISTORY_ENTRIES_KEY,
   HISTORY_LIMIT,
+  historyNeedsRepair,
   isRecentHistoryDuplicate,
   parseHistoryEntries,
   toHistoryEntry,
@@ -45,10 +46,14 @@ export class AnalysisHistoryService {
   readSnapshot() {
     return this.enqueue(async () => {
       const stored = await this.read([HISTORY_ENABLED_KEY, HISTORY_ENTRIES_KEY]);
-      return {
-        enabled: stored[HISTORY_ENABLED_KEY] === true,
-        entries: parseHistoryEntries(stored[HISTORY_ENTRIES_KEY]),
-      };
+      const raw = stored[HISTORY_ENTRIES_KEY];
+      const entries = parseHistoryEntries(raw);
+      // Repair through the same serialized storage queue. If persistence fails,
+      // reject the snapshot instead of reporting a completed migration.
+      if (historyNeedsRepair(raw, entries)) {
+        await this.write({ [HISTORY_ENTRIES_KEY]: entries });
+      }
+      return { enabled: stored[HISTORY_ENABLED_KEY] === true, entries };
     });
   }
 
@@ -91,9 +96,16 @@ export class AnalysisHistoryService {
         stored[HISTORY_ENABLED_KEY] !== true
       )
         return;
-      const entries = parseHistoryEntries(stored[HISTORY_ENTRIES_KEY]);
+      const raw = stored[HISTORY_ENTRIES_KEY];
+      const entries = parseHistoryEntries(raw);
       const candidate = toHistoryEntry(result);
-      if (entries.some((entry) => isRecentHistoryDuplicate(candidate, entry))) return;
+      if (entries.some((entry) => isRecentHistoryDuplicate(candidate, entry))) {
+        // With consent, a duplicate may repair old storage but adds no record.
+        if (historyNeedsRepair(raw, entries)) {
+          await this.write({ [HISTORY_ENTRIES_KEY]: entries });
+        }
+        return;
+      }
       await this.write({
         [HISTORY_ENTRIES_KEY]: [candidate, ...entries].slice(0, HISTORY_LIMIT),
       });

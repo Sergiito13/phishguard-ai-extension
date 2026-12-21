@@ -68,10 +68,36 @@ export function parseHistoryEntries(value: unknown): AnalysisHistoryEntry[] {
   const unique: AnalysisHistoryEntry[] = [];
   for (const entry of valid) {
     if (unique.some((previous) => isRecentHistoryDuplicate(entry, previous))) continue;
-    unique.push(entry);
+    // Reconstruct from the closed schema. Never expose legacy extra fields.
+    unique.push({
+      id: entry.id,
+      origin: entry.origin,
+      hostname: entry.hostname,
+      checkedAt: entry.checkedAt,
+      prediction: entry.prediction,
+      score: entry.score,
+      modelVersion: entry.modelVersion,
+    });
     if (unique.length >= HISTORY_LIMIT) break;
   }
   return unique;
+}
+
+/** Compare persisted data to the parsed canonical records, ignoring property order. */
+export function historyNeedsRepair(value: unknown, entries: AnalysisHistoryEntry[]): boolean {
+  // Do not create a history key merely because history has never been used.
+  if (value === undefined) return false;
+  if (!Array.isArray(value) || value.length !== entries.length) return true;
+  return entries.some((entry, index) => {
+    const raw: unknown = value[index];
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return true;
+    const record = raw as Record<string, unknown>;
+    const fields = Object.entries(entry);
+    return (
+      Object.keys(record).length !== fields.length ||
+      fields.some(([key, field]) => !Object.hasOwn(record, key) || record[key] !== field)
+    );
+  });
 }
 
 export function toHistoryEntry(result: AnalysisResponse): AnalysisHistoryEntry {
