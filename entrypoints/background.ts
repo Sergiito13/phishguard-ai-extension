@@ -108,9 +108,9 @@ export default defineBackground(() => {
         badgeTabIds.delete(tabId);
         await action.setTitle({ tabId, title: 'PhishGuard AI' });
       }
-    } catch (error) {
+    } catch {
       // A tab may have closed while its badge was being updated.
-      console.debug('[PhishGuard] Could not update tab badge:', error);
+      console.debug('[PhishGuard] Could not update tab badge');
     }
   }
 
@@ -204,9 +204,9 @@ export default defineBackground(() => {
         activeWarnings.revoke(tabId, warning);
         throw error;
       }
-    } catch (error) {
+    } catch {
       // E.g. DNS error pages, browser internal pages, sites where injection is blocked.
-      console.debug('[PhishGuard] In-page warning not available:', error);
+      console.debug('[PhishGuard] In-page warning not available');
     }
   }
 
@@ -284,8 +284,8 @@ export default defineBackground(() => {
         message: messages.message.replace('{{hostname}}', hostname),
       });
       rememberNotification(origin);
-    } catch (error) {
-      console.warn('[PhishGuard] Could not display threat notification:', error);
+    } catch {
+      console.warn('[PhishGuard] Could not display threat notification');
     }
   }
 
@@ -350,7 +350,9 @@ export default defineBackground(() => {
         await hideWarning(tabId);
       }
     } catch (error) {
-      if (!context.signal.aborted) console.warn('[PhishGuard] Background analysis failed:', error);
+      if (!context.signal.aborted) {
+        console.warn('[PhishGuard] Background analysis failed:', toAnalysisErrorReply(error).translationKey);
+      }
       // A failure is not a classification: never cache or display it as safe.
     } finally {
       lifecycle.finish(context);
@@ -454,8 +456,8 @@ export default defineBackground(() => {
         if (stored[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true || !permitted) return;
         const tab = await browser.tabs.get(tabId);
         if (tab.url && !tab.incognito) await analyzeActiveOrigin(tab.url, tabId);
-      } catch (error) {
-        console.debug('[PhishGuard] Could not inspect active tab:', error);
+      } catch {
+        console.debug('[PhishGuard] Could not inspect active tab');
       }
     })();
   });
@@ -544,7 +546,7 @@ export default defineBackground(() => {
           void analyzeActiveOrigin(tab.url, tab.id);
         }
       })
-      .catch((error: unknown) => console.debug('[PhishGuard] Could not read tab:', error));
+      .catch(() => console.debug('[PhishGuard] Could not read tab'));
   });
 
   browser.permissions.onRemoved.addListener((removed) => {
@@ -553,8 +555,8 @@ export default defineBackground(() => {
       hideWarnings: hideAllWarnings,
       clearNotifications: () => notifiedOrigins.clear(),
       write: (changes) => browser.storage.local.set(changes),
-    }).catch((error: unknown) =>
-      console.warn('[PhishGuard] Could not persist revoked permissions:', error),
+    }).catch(() =>
+      console.warn('[PhishGuard] Could not persist revoked permissions'),
     );
   });
 });

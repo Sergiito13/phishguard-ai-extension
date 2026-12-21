@@ -7,7 +7,7 @@ import {
 } from './breakerSession';
 import type { AnalysisRequest, AnalysisResponse } from '../../types/analysis';
 import { normalizeOrigin } from '../analysis/normalizeOrigin';
-import { API_BASE_URL, AnalysisApiError } from './analysisContract';
+import { API_BASE_URL, API_PRIVACY_OPTIONS, AnalysisApiError } from './analysisContract';
 import { classifyAnalysisError } from './errorClassification';
 
 // Preserve the existing public API and error class identity for consumers and tests.
@@ -148,15 +148,20 @@ export function createAnalysisClient(
       let response: Response;
       try {
         response = await fetch(`${API_BASE_URL}/analyze`, {
+          ...API_PRIVACY_OPTIONS,
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
           signal: controller.signal,
         });
-      } catch (error) {
+      } catch {
         if (controller.signal.aborted) throw cancelled();
-        throw new AnalysisApiError('errors.connection', undefined, { cause: error });
+        // Network errors may include request URLs or transport details.
+        throw new AnalysisApiError('errors.connection');
       }
+      // A native fetch with redirect:error rejects before following a redirect.
+      // Also reject redirected responses returned by a substituted transport.
+      if (response.redirected) throw new AnalysisApiError('errors.invalidResponse');
       if (!response.ok) {
         if (response.status === 429 || response.status === 503) {
           cooldown = retryDelay(response.headers.get('Retry-After'), wallNow);
