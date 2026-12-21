@@ -1,6 +1,7 @@
 import { normalizeOrigin } from './normalizeOrigin';
 import { isWarningId, type WarningIdentity } from './warningDismissal';
 import { parseHistoryContext, type HistoryRequest } from '../history/historyAccess';
+import { isHistoryRetentionDays } from '../history/historyRetention';
 
 export type { HistoryRequest } from '../history/historyAccess';
 
@@ -22,6 +23,9 @@ export function parseRuntimeMessage(value: unknown): RuntimeMessage | undefined 
       switch (type) {
         case 'phishguard:history:enable':
           if (typeof data.enabled === 'boolean') request = { type, context, enabled: data.enabled };
+          break;
+        case 'phishguard:history:retention':
+          if (isHistoryRetentionDays(data.days)) request = { type, context, days: data.days };
           break;
         case 'phishguard:history:remove':
           if (typeof data.id === 'string') request = { type, context, id: data.id };

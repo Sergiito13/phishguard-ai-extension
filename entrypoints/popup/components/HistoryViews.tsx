@@ -30,7 +30,7 @@ export function HistoryViews({
   onOpenSettings,
   onOpenHistory,
 }: HistoryViewsProps) {
-  const { state: history, setEnabled, removeEntry, clearHistory } = useAnalysisHistory(context);
+  const { state: history, setEnabled, removeEntry, clearHistory, setRetentionDays } = useAnalysisHistory(context);
 
   return view === 'settings' ? (
     <DeferredView key="settings" onBack={onBack}>
@@ -44,6 +44,7 @@ export function HistoryViews({
         onInPageWarningsChange={preferences.setInPageWarningsEnabled}
         history={history}
         onHistoryChange={setEnabled}
+        onRetentionChange={setRetentionDays}
         onViewHistory={onOpenHistory}
       />
     </DeferredView>

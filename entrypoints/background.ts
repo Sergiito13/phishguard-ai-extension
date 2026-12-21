@@ -503,6 +503,7 @@ export default defineBackground(() => {
           setEnabled: (enabled) => history.setEnabled(enabled),
           remove: (id) => history.remove(id),
           clear: () => history.clear(),
+          setRetentionDays: (days) => history.setRetentionDays(days),
         },
       ).then(sendResponse);
       // Keep the native response channel open in Chrome MV3 and Firefox MV2.

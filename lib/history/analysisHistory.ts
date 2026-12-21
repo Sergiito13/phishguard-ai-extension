@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import type { AnalysisPrediction, AnalysisResponse } from '../../types/analysis';
+import { HISTORY_RETENTION_KEY, isHistoryRetentionDays, readHistoryRetentionDays, type HistoryRetentionDays } from './historyRetention';
 
 export const HISTORY_ENABLED_KEY = 'phishguard:saveAnalysisHistory';
 export const HISTORY_ENTRIES_KEY = 'phishguard:analysisHistory';
@@ -61,12 +62,17 @@ export function isRecentHistoryDuplicate(
   );
 }
 
-export function parseHistoryEntries(value: unknown): AnalysisHistoryEntry[] {
+export function parseHistoryEntries(
+  value: unknown,
+  retentionDays: HistoryRetentionDays = 0,
+  now = Date.now(),
+): AnalysisHistoryEntry[] {
   if (!Array.isArray(value)) return [];
   // Keep the most recent record, including for duplicates saved by older versions.
   const valid = value.filter(isHistoryEntry).sort((a, b) => b.checkedAt - a.checkedAt);
   const unique: AnalysisHistoryEntry[] = [];
   for (const entry of valid) {
+    if (retentionDays !== 0 && now - entry.checkedAt >= retentionDays * 86_400_000) continue;
     if (unique.some((previous) => isRecentHistoryDuplicate(entry, previous))) continue;
     // Reconstruct from the closed schema. Never expose legacy extra fields.
     unique.push({
@@ -100,7 +106,7 @@ export function historyNeedsRepair(value: unknown, entries: AnalysisHistoryEntry
   });
 }
 
-export function toHistoryEntry(result: AnalysisResponse): AnalysisHistoryEntry {
+export function toHistoryEntry(result: AnalysisResponse, checkedAt = Date.now()): AnalysisHistoryEntry {
   // Deliberately discard path, query and fragment, even if the API returns them.
   const url = new URL(result.url);
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
@@ -118,7 +124,7 @@ export function toHistoryEntry(result: AnalysisResponse): AnalysisHistoryEntry {
     id: crypto.randomUUID(),
     origin: url.origin,
     hostname: url.hostname,
-    checkedAt: Date.now(),
+    checkedAt,
     prediction: result.prediction,
     score: result.phishing_score,
     modelVersion: typeof result.model_version === 'string' ? result.model_version : 'unknown',
@@ -127,9 +133,11 @@ export function toHistoryEntry(result: AnalysisResponse): AnalysisHistoryEntry {
 
 /** This only reads extension-local storage; it never sends history to an API. */
 export async function readHistoryData() {
-  const stored = await browser.storage.local.get([HISTORY_ENABLED_KEY, HISTORY_ENTRIES_KEY]);
+  const stored = await browser.storage.local.get([HISTORY_ENABLED_KEY, HISTORY_ENTRIES_KEY, HISTORY_RETENTION_KEY]);
+  const rawDays = stored[HISTORY_RETENTION_KEY];
   return {
     enabled: stored[HISTORY_ENABLED_KEY] === true,
-    entries: parseHistoryEntries(stored[HISTORY_ENTRIES_KEY]),
+    entries: parseHistoryEntries(stored[HISTORY_ENTRIES_KEY], readHistoryRetentionDays(rawDays)),
+    ...(isHistoryRetentionDays(rawDays) ? { retentionDays: rawDays } : {}),
   };
 }

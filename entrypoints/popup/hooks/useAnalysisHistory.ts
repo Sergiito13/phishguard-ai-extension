@@ -8,6 +8,7 @@ import {
   type AnalysisHistoryEntry,
 } from '../../../lib/history/analysisHistory';
 import { HistorySynchronization } from '../../../lib/history/analysisHistorySync';
+import { HISTORY_RETENTION_KEY, readHistoryRetentionDays, type HistoryRetentionDays } from '../../../lib/history/historyRetention';
 import {
   matchesHistoryContext,
   type HistoryCommand,
@@ -18,6 +19,7 @@ export interface AnalysisHistoryState {
   status: 'loading' | 'ready' | 'error' | 'unavailable';
   enabled: boolean;
   entries: AnalysisHistoryEntry[];
+  retentionDays?: HistoryRetentionDays;
   busy: boolean;
   error: boolean;
 }
@@ -102,11 +104,12 @@ export function useAnalysisHistory(context: HistoryContext | undefined) {
         if (typeof data.enabled !== 'boolean' || !Array.isArray(data.entries)) {
           throw new Error('Invalid history response');
         }
-        return { enabled: data.enabled, entries: parseHistoryEntries(data.entries) };
+        const retentionDays = readHistoryRetentionDays(data.retentionDays);
+        return { enabled: data.enabled, entries: parseHistoryEntries(data.entries, retentionDays), retentionDays };
       },
-      ({ enabled, entries }) => {
+      ({ enabled, entries, retentionDays }) => {
         if (current())
-          update((previous) => ({ ...previous, status: 'ready', enabled, entries, error: false }));
+          update((previous) => ({ ...previous, status: 'ready', enabled, entries, retentionDays: retentionDays ?? 0, error: false }));
       },
       () => {
         if (current())
@@ -125,7 +128,7 @@ export function useAnalysisHistory(context: HistoryContext | undefined) {
     sessionRef.current = session;
     const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
       if (area !== 'local') return;
-      if (changes[HISTORY_ENTRIES_KEY] || changes[HISTORY_ENABLED_KEY]) void sync.refresh();
+      if (changes[HISTORY_ENTRIES_KEY] || changes[HISTORY_ENABLED_KEY] || changes[HISTORY_RETENTION_KEY]) void sync.refresh();
     };
     // Private and unknown contexts never subscribe or request history.
     browser.storage.onChanged.addListener(onChanged);
@@ -175,5 +178,9 @@ export function useAnalysisHistory(context: HistoryContext | undefined) {
   );
   const clearHistory = useCallback(() => mutate({ type: 'phishguard:history:clear' }), [mutate]);
 
-  return { state, setEnabled, removeEntry, clearHistory };
+  const setRetentionDays = useCallback(
+    (days: HistoryRetentionDays) => mutate({ type: 'phishguard:history:retention', days }),
+    [mutate],
+  );
+  return { state, setEnabled, removeEntry, clearHistory, setRetentionDays };
 }

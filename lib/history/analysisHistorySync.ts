@@ -1,8 +1,10 @@
 import type { AnalysisHistoryEntry } from './analysisHistory';
+import type { HistoryRetentionDays } from './historyRetention';
 
 export interface HistorySnapshot {
   enabled: boolean;
   entries: AnalysisHistoryEntry[];
+  retentionDays?: HistoryRetentionDays;
 }
 
 /** Only the newest read may publish a snapshot, even after disposal. */

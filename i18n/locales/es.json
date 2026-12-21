@@ -167,6 +167,11 @@
       "label": "Guardar historial de análisis",
       "description": "Guarda hasta 50 análisis en este navegador. Desactivado por defecto.",
       "open": "Ver historial",
+      "retention": "Conservar historial",
+      "retentionNote": "Aplicar elimina los registros caducados. Máximo 50; limpieza al usar el historial.",
+      "noAgeLimit": "Sin límite de edad",
+      "days": "{{days}} días",
+      "applyRetention": "Aplicar",
       "unavailable": "El historial solo está disponible en una ventana de navegación normal verificada."
     }
   },
@@ -175,7 +180,7 @@
     "subtitle": "Análisis guardados en este navegador",
     "back": "Volver",
     "loading": "Cargando historial…",
-    "disabled": "El guardado está desactivado; los registros anteriores se conservan.",
+    "disabled": "El guardado está desactivado; los registros se conservan según el plazo elegido.",
     "enableSettings": "Abrir configuración",
     "emptyTitle": "Aún no hay análisis guardados",
     "emptyDescription": "Activa el historial en Configuración y analiza una URL. Solo se guardan resultados posteriores a la activación.",

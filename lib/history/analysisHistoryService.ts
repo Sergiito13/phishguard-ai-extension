@@ -9,6 +9,7 @@ import {
   parseHistoryEntries,
   toHistoryEntry,
 } from './analysisHistory';
+import { HISTORY_RETENTION_KEY, isHistoryRetentionDays, readHistoryRetentionDays, stricterRetention, type HistoryRetentionDays } from './historyRetention';
 
 export interface HistoryStorage {
   get(keys: string[]): Promise<Record<string, unknown>>;
@@ -23,7 +24,10 @@ export class AnalysisHistoryService {
   private readonly reads = new StorageDeadline();
   private readonly writes = new StorageDeadline();
 
-  constructor(private readonly storage: HistoryStorage) {}
+  constructor(
+    private readonly storage: HistoryStorage,
+    private readonly now: () => number = Date.now,
+  ) {}
 
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {
     const next = this.queue.then(operation);
@@ -45,15 +49,20 @@ export class AnalysisHistoryService {
 
   readSnapshot() {
     return this.enqueue(async () => {
-      const stored = await this.read([HISTORY_ENABLED_KEY, HISTORY_ENTRIES_KEY]);
+      const stored = await this.read([HISTORY_ENABLED_KEY, HISTORY_ENTRIES_KEY, HISTORY_RETENTION_KEY]);
       const raw = stored[HISTORY_ENTRIES_KEY];
-      const entries = parseHistoryEntries(raw);
+      const rawDays = stored[HISTORY_RETENTION_KEY];
+      const entries = parseHistoryEntries(raw, readHistoryRetentionDays(rawDays), this.now());
       // Repair through the same serialized storage queue. If persistence fails,
       // reject the snapshot instead of reporting a completed migration.
       if (historyNeedsRepair(raw, entries)) {
         await this.write({ [HISTORY_ENTRIES_KEY]: entries });
       }
-      return { enabled: stored[HISTORY_ENABLED_KEY] === true, entries };
+      return {
+        enabled: stored[HISTORY_ENABLED_KEY] === true,
+        entries,
+        ...(isHistoryRetentionDays(rawDays) ? { retentionDays: rawDays } : {}),
+      };
     });
   }
 
@@ -88,7 +97,7 @@ export class AnalysisHistoryService {
         generation !== this.generation
       )
         return;
-      const stored = await this.read([HISTORY_ENABLED_KEY, HISTORY_ENTRIES_KEY]);
+      const stored = await this.read([HISTORY_ENABLED_KEY, HISTORY_ENTRIES_KEY, HISTORY_RETENTION_KEY]);
       if (
         this.recordingSuspended ||
         signal?.aborted ||
@@ -97,8 +106,9 @@ export class AnalysisHistoryService {
       )
         return;
       const raw = stored[HISTORY_ENTRIES_KEY];
-      const entries = parseHistoryEntries(raw);
-      const candidate = toHistoryEntry(result);
+      const now = this.now();
+      const entries = parseHistoryEntries(raw, readHistoryRetentionDays(stored[HISTORY_RETENTION_KEY]), now);
+      const candidate = toHistoryEntry(result, now);
       if (entries.some((entry) => isRecentHistoryDuplicate(candidate, entry))) {
         // With consent, a duplicate may repair old storage but adds no record.
         if (historyNeedsRepair(raw, entries)) {
@@ -123,6 +133,20 @@ export class AnalysisHistoryService {
     });
   }
 
+  setRetentionDays(days: HistoryRetentionDays): Promise<void> {
+    if (!isHistoryRetentionDays(days)) return Promise.reject(new Error('Invalid history retention'));
+    return this.enqueue(async () => {
+      const stored = await this.read([HISTORY_ENTRIES_KEY, HISTORY_RETENTION_KEY]);
+      const raw = stored[HISTORY_ENTRIES_KEY];
+      const old = readHistoryRetentionDays(stored[HISTORY_RETENTION_KEY]);
+      const entries = parseHistoryEntries(raw, stricterRetention(old, days), this.now());
+      const changes: Record<string, unknown> = {};
+      if (stored[HISTORY_RETENTION_KEY] !== days) changes[HISTORY_RETENTION_KEY] = days;
+      if (historyNeedsRepair(raw, entries)) changes[HISTORY_ENTRIES_KEY] = entries;
+      if (Object.keys(changes).length) await this.write(changes);
+    });
+  }
+
   clear(): Promise<void> {
     this.generation++;
     return this.enqueue(() => this.write({ [HISTORY_ENTRIES_KEY]: [] }));
@@ -130,8 +154,8 @@ export class AnalysisHistoryService {
 
   remove(id: string): Promise<void> {
     return this.enqueue(async () => {
-      const stored = await this.read([HISTORY_ENTRIES_KEY]);
-      const entries = parseHistoryEntries(stored[HISTORY_ENTRIES_KEY]);
+      const stored = await this.read([HISTORY_ENTRIES_KEY, HISTORY_RETENTION_KEY]);
+      const entries = parseHistoryEntries(stored[HISTORY_ENTRIES_KEY], readHistoryRetentionDays(stored[HISTORY_RETENTION_KEY]), this.now());
       await this.write({ [HISTORY_ENTRIES_KEY]: entries.filter((entry) => entry.id !== id) });
     });
   }

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { browser } from 'wxt/browser';
 
 import { API_BASE_URL } from '../../../lib/api/analysisContract';
+import { HISTORY_RETENTION_CHOICES, isHistoryRetentionDays, type HistoryRetentionDays } from '../../../lib/history/historyRetention';
 import { useApiHealth } from '../hooks/useApiHealth';
 import type { AnalysisPreferencesState } from '../hooks/useAnalysisPreferences';
 import type { AnalysisHistoryState } from '../hooks/useAnalysisHistory';
@@ -19,11 +20,58 @@ interface SettingsPageProps {
   onInPageWarningsChange: (enabled: boolean) => Promise<void>;
   history: AnalysisHistoryState;
   onHistoryChange: (enabled: boolean) => Promise<void>;
+  onRetentionChange: (days: HistoryRetentionDays) => Promise<void>;
   onViewHistory: () => void;
 }
 
 const API_ORIGIN = new URL(API_BASE_URL).origin;
 const REPOSITORY_URL = 'https://github.com/Sergiito13/phishguard-ai-extension';
+
+interface PreferenceToggleProps {
+  label: string;
+  descriptionId: string;
+  checked: boolean;
+  busy: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}
+
+function PreferenceToggle({ label, descriptionId, checked, busy, disabled, onClick }: PreferenceToggleProps) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      className="settings-page__switch"
+      aria-label={label}
+      aria-describedby={descriptionId}
+      aria-checked={checked}
+      aria-busy={busy}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <span className="settings-page__switch-knob" aria-hidden="true" />
+    </button>
+  );
+}
+
+interface PreferenceRowProps extends PreferenceToggleProps {
+  description: string;
+  divider?: boolean;
+  note?: string | undefined;
+}
+
+function PreferenceRow({ description, divider, note, ...toggle }: PreferenceRowProps) {
+  return (
+    <div className={divider ? 'settings-page__preference settings-page__preference--divider' : 'settings-page__preference'}>
+      <div className="settings-page__preference-copy">
+        <strong>{toggle.label}</strong>
+        <p id={toggle.descriptionId}>{description}</p>
+        {note && <p className="settings-page__muted">{note}</p>}
+      </div>
+      <PreferenceToggle {...toggle} />
+    </div>
+  );
+}
 
 export function SettingsPage({
   onBack,
@@ -35,6 +83,7 @@ export function SettingsPage({
   onInPageWarningsChange,
   history,
   onHistoryChange,
+  onRetentionChange,
   onViewHistory,
 }: SettingsPageProps) {
   const { t } = useTranslation();
@@ -68,102 +117,49 @@ export function SettingsPage({
           className="settings-page__card settings-page__preference-group"
           aria-busy={preferences.status === 'loading' || preferences.status === 'saving'}
         >
-          <div className="settings-page__preference">
-            <div className="settings-page__preference-copy">
-              <strong>{t('settings.preferences.autoAnalyzeLabel')}</strong>
-              <p id="settings-auto-analyze-description">
-                {t('settings.preferences.autoAnalyzeDescription')}
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              className="settings-page__switch"
-              aria-label={t('settings.preferences.autoAnalyzeLabel')}
-              aria-describedby="settings-auto-analyze-description"
-              aria-checked={preferences.autoAnalyzeOnOpen}
-              aria-busy={preferences.status === 'saving'}
-              disabled={preferences.status !== 'ready'}
-              onClick={() => void onAutomaticAnalysisChange(!preferences.autoAnalyzeOnOpen)}
-            >
-              <span className="settings-page__switch-knob" aria-hidden="true" />
-            </button>
-          </div>
-          <div className="settings-page__preference settings-page__preference--divider">
-            <div className="settings-page__preference-copy">
-              <strong>{t('settings.preferences.backgroundLabel')}</strong>
-              <p id="settings-background-analysis-description">
-                {t('settings.preferences.backgroundDescription')}
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              className="settings-page__switch"
-              aria-label={t('settings.preferences.backgroundLabel')}
-              aria-describedby="settings-background-analysis-description"
-              aria-checked={preferences.backgroundAnalysisEnabled}
-              aria-busy={preferences.status === 'saving'}
-              disabled={preferences.status !== 'ready'}
-              onClick={() =>
-                void onBackgroundAnalysisChange(!preferences.backgroundAnalysisEnabled)
-              }
-            >
-              <span className="settings-page__switch-knob" aria-hidden="true" />
-            </button>
-          </div>
-          <div className="settings-page__preference settings-page__preference--divider">
-            <div className="settings-page__preference-copy">
-              <strong>{t('settings.preferences.threatNotificationsLabel')}</strong>
-              <p id="settings-threat-notifications-description">
-                {t('settings.preferences.threatNotificationsDescription')}
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              className="settings-page__switch"
-              aria-label={t('settings.preferences.threatNotificationsLabel')}
-              aria-describedby="settings-threat-notifications-description"
-              aria-checked={preferences.threatNotificationsEnabled}
-              aria-busy={preferences.status === 'saving'}
-              disabled={
-                preferences.status !== 'ready' ||
-                (!preferences.backgroundAnalysisEnabled && !preferences.threatNotificationsEnabled)
-              }
-              onClick={() =>
-                void onThreatNotificationsChange(!preferences.threatNotificationsEnabled)
-              }
-            >
-              <span className="settings-page__switch-knob" aria-hidden="true" />
-            </button>
-          </div>
-          <div className="settings-page__preference settings-page__preference--divider">
-            <div className="settings-page__preference-copy">
-              <strong>{t('settings.preferences.inPageLabel')}</strong>
-              <p id="settings-inpage-warning-description">
-                {t('settings.preferences.inPageDescription')}
-              </p>
-              {!preferences.backgroundAnalysisEnabled && (
-                <p className="settings-page__muted">
-                  {t('settings.preferences.inPageRequiresBackground')}
-                </p>
-              )}
-            </div>
-            <button
-              type="button"
-              role="switch"
-              className="settings-page__switch"
-              aria-label={t('settings.preferences.inPageLabel')}
-              aria-describedby="settings-inpage-warning-description"
-              aria-checked={preferences.inPageWarningsEnabled}
-              aria-busy={preferences.status === 'saving'}
-              disabled={preferences.status !== 'ready'}
-              onClick={() => void onInPageWarningsChange(!preferences.inPageWarningsEnabled)}
-            >
-              <span className="settings-page__switch-knob" aria-hidden="true" />
-            </button>
-          </div>
+          <PreferenceRow
+            label={t('settings.preferences.autoAnalyzeLabel')}
+            description={t('settings.preferences.autoAnalyzeDescription')}
+            descriptionId="settings-auto-analyze-description"
+            checked={preferences.autoAnalyzeOnOpen}
+            busy={preferences.status === 'saving'}
+            disabled={preferences.status !== 'ready'}
+            onClick={() => void onAutomaticAnalysisChange(!preferences.autoAnalyzeOnOpen)}
+          />
+          <PreferenceRow
+            divider
+            label={t('settings.preferences.backgroundLabel')}
+            description={t('settings.preferences.backgroundDescription')}
+            descriptionId="settings-background-analysis-description"
+            checked={preferences.backgroundAnalysisEnabled}
+            busy={preferences.status === 'saving'}
+            disabled={preferences.status !== 'ready'}
+            onClick={() => void onBackgroundAnalysisChange(!preferences.backgroundAnalysisEnabled)}
+          />
+          <PreferenceRow
+            divider
+            label={t('settings.preferences.threatNotificationsLabel')}
+            description={t('settings.preferences.threatNotificationsDescription')}
+            descriptionId="settings-threat-notifications-description"
+            checked={preferences.threatNotificationsEnabled}
+            busy={preferences.status === 'saving'}
+            disabled={
+              preferences.status !== 'ready' ||
+              (!preferences.backgroundAnalysisEnabled && !preferences.threatNotificationsEnabled)
+            }
+            onClick={() => void onThreatNotificationsChange(!preferences.threatNotificationsEnabled)}
+          />
+          <PreferenceRow
+            divider
+            label={t('settings.preferences.inPageLabel')}
+            description={t('settings.preferences.inPageDescription')}
+            descriptionId="settings-inpage-warning-description"
+            checked={preferences.inPageWarningsEnabled}
+            busy={preferences.status === 'saving'}
+            disabled={preferences.status !== 'ready'}
+            note={!preferences.backgroundAnalysisEnabled ? t('settings.preferences.inPageRequiresBackground') : undefined}
+            onClick={() => void onInPageWarningsChange(!preferences.inPageWarningsEnabled)}
+          />
           <div className="settings-page__preference settings-page__preference--divider">
             <div className="settings-page__preference-copy">
               <strong>{t('settings.history.label')}</strong>
@@ -186,21 +182,51 @@ export function SettingsPage({
               )}
             </div>
             {history.status !== 'unavailable' && (
-              <button
-                type="button"
-                role="switch"
-                className="settings-page__switch"
-                aria-label={t('settings.history.label')}
-                aria-describedby="settings-history-description"
-                aria-checked={history.enabled}
-                aria-busy={history.busy}
+              <PreferenceToggle
+                label={t('settings.history.label')}
+                descriptionId="settings-history-description"
+                checked={history.enabled}
+                busy={history.busy}
                 disabled={history.status !== 'ready' || history.busy}
                 onClick={() => void onHistoryChange(!history.enabled)}
-              >
-                <span className="settings-page__switch-knob" aria-hidden="true" />
-              </button>
+              />
             )}
           </div>
+          {history.status !== 'unavailable' && (
+            <form
+              key={history.retentionDays ?? 0}
+              className="settings-page__retention settings-page__preference--divider"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const value = new FormData(event.currentTarget).get('days');
+                const days = value === null ? NaN : Number(value);
+                if (history.status === 'ready' && !history.busy && isHistoryRetentionDays(days)) {
+                  void onRetentionChange(days);
+                }
+              }}
+            >
+              <label htmlFor="history-retention">{t('settings.history.retention')}</label>
+              <p id="history-retention-description">{t('settings.history.retentionNote')}</p>
+              <div>
+                <select
+                  id="history-retention"
+                  name="days"
+                  defaultValue={history.retentionDays ?? 0}
+                  aria-describedby="history-retention-description"
+                  disabled={history.status !== 'ready' || history.busy}
+                >
+                  {HISTORY_RETENTION_CHOICES.map((days) => (
+                    <option key={days} value={days}>
+                      {days === 0 ? t('settings.history.noAgeLimit') : t('settings.history.days', { days })}
+                    </option>
+                  ))}
+                </select>
+                <button type="submit" className="settings-page__check-button" disabled={history.status !== 'ready' || history.busy}>
+                  {t('settings.history.applyRetention')}
+                </button>
+              </div>
+            </form>
+          )}
         </div>
         {preferences.inPagePermissionDenied && (
           <p className="settings-page__permission-note" role="alert">

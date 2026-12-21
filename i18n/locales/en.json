@@ -167,6 +167,11 @@
       "label": "Save analysis history",
       "description": "Store up to 50 analyses in this browser. Off by default.",
       "open": "View history",
+      "retention": "Keep history",
+      "retentionNote": "Apply deletes expired records. Max 50; cleanup when history is used.",
+      "noAgeLimit": "No age limit",
+      "days": "{{days}} days",
+      "applyRetention": "Apply",
       "unavailable": "History is only available in a verified regular browsing window."
     }
   },
@@ -175,7 +180,7 @@
     "subtitle": "Analyses saved in this browser",
     "back": "Back",
     "loading": "Loading history…",
-    "disabled": "Saving is disabled; previous records remain available.",
+    "disabled": "Saving is disabled; records follow the selected retention period.",
     "enableSettings": "Open settings",
     "emptyTitle": "No saved analyses yet",
     "emptyDescription": "Enable history in Settings and analyze a URL. Only results produced after opting in are saved.",
