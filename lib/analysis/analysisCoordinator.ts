@@ -192,3 +192,10 @@ export class AnalysisCoordinator {
     return count;
   }
 }
+
+/** A private request gets its own ephemeral result cache and no history recorder.
+ * The private-only in-memory API client still applies its resilience limits.
+ */
+export function analyzePrivateOrigin(origin: string, signal: AbortSignal): Promise<CoordinatedAnalysis> {
+  return new AnalysisCoordinator().analyze(origin, { forceRefresh: true, signal });
+}

@@ -41,6 +41,38 @@ export function matchesNavigation(
   return normalized.ok && normalized.origin === context.origin;
 }
 
+/** Unknown or contradictory browser metadata must never enter the regular scope. */
+export function analysisPrivacy(
+  tab: { incognito?: boolean } | undefined,
+  privateProcess?: boolean,
+): boolean | undefined {
+  if (tab?.incognito === true) return true;
+  if (tab?.incognito === false && privateProcess !== true) return false;
+}
+
+/** Bind the recheck to the initially verified window and privacy mode. */
+export function matchesScopedNavigation(
+  context: NavigationContext,
+  tab: {
+    id?: number;
+    url?: string;
+    active?: boolean;
+    windowId?: number;
+    incognito?: boolean;
+  } | undefined,
+  windowId: number | undefined,
+  incognito: boolean | undefined,
+  privateProcess?: boolean,
+): boolean {
+  return (
+    validTabId(windowId) &&
+    incognito !== undefined &&
+    tab?.windowId === windowId &&
+    analysisPrivacy(tab, privateProcess) === incognito &&
+    matchesNavigation(context, tab)
+  );
+}
+
 /** A newer refresh invalidates every earlier asynchronous tab query. */
 export class NavigationRevision {
   private revision = 0;

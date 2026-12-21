@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 
 import { createAnalysisClient } from '../lib/api/analysis';
 import { toAnalysisErrorReply } from '../lib/api/errorClassification';
-import { AnalysisCoordinator } from '../lib/analysis/analysisCoordinator';
+import { AnalysisCoordinator, analyzePrivateOrigin } from '../lib/analysis/analysisCoordinator';
 import { AnalysisLifecycle } from '../lib/analysis/analysisLifecycle';
 import { SessionCache } from '../lib/analysis/sessionCache';
 import {
@@ -16,7 +16,11 @@ import {
 } from '../lib/preferences/backgroundRequestPlan';
 import { normalizeOrigin } from '../lib/analysis/normalizeOrigin';
 import type { AnalysisReply } from '../lib/analysis/analysisMessages';
-import { matchesNavigation, parseBoundAnalysisMessage } from '../lib/analysis/analysisContext';
+import {
+  analysisPrivacy,
+  matchesScopedNavigation,
+  parseBoundAnalysisMessage,
+} from '../lib/analysis/analysisContext';
 import { ANALYSIS_PORT, serveAnalysisPort } from '../lib/analysis/analysisPort';
 import { parseRuntimeMessage } from '../lib/analysis/runtimeMessages';
 import { WarningRegistry, getDismissalTabId } from '../lib/analysis/warningDismissal';
@@ -60,7 +64,7 @@ const MAX_ALERTED_ORIGINS = 100;
 export default defineBackground(() => {
   let session;
   try {
-    session = browser.storage.session;
+    if (!browser.extension.inIncognitoContext) session = browser.storage.session;
   } catch {
     // Session access can be denied before a storage operation even starts.
   }
@@ -75,6 +79,9 @@ export default defineBackground(() => {
   const badgeTabIds = new Set<number>();
   const activeWarnings = new WarningRegistry();
   const dismissedOnTab = new Map<number, string>();
+
+  const privacy = (tab?: { incognito?: boolean }) =>
+    analysisPrivacy(tab, browser.extension.inIncognitoContext);
 
   function wasRecentlyNotified(origin: string) {
     const expiry = notifiedOrigins.get(origin);
@@ -220,7 +227,7 @@ export default defineBackground(() => {
   async function isStillCurrent(tabId: number, origin: string) {
     try {
       const tab = await browser.tabs.get(tabId);
-      if (!tab.active || tab.incognito || !tab.url || tab.status === 'loading') return false;
+      if (!tab.active || privacy(tab) !== false || !tab.url || tab.status === 'loading') return false;
       const current = new URL(tab.url);
       return current.origin === origin;
     } catch {
@@ -365,6 +372,7 @@ export default defineBackground(() => {
     const controller = new AbortController();
     const cancel = () => controller.abort();
     let windowId: number | undefined;
+    let incognito: boolean | undefined;
     const updated = (tabId: number, change: { url?: string; status?: string }) => {
       if (tabId === request.tabId && (change.url !== undefined || change.status === 'loading'))
         cancel();
@@ -379,7 +387,10 @@ export default defineBackground(() => {
     const current = async () => {
       if (controller.signal.aborted) return false;
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-      return !controller.signal.aborted && matchesNavigation(request, tab);
+      return (
+        !controller.signal.aborted &&
+        matchesScopedNavigation(request, tab, windowId, incognito, browser.extension.inIncognitoContext)
+      );
     };
     signal.addEventListener('abort', cancel, { once: true });
     browser.tabs.onUpdated.addListener(updated);
@@ -388,16 +399,17 @@ export default defineBackground(() => {
     if (signal.aborted) cancel();
     try {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-      if (!tab || !matchesNavigation(request, tab) || controller.signal.aborted) {
+      windowId = tab?.windowId;
+      incognito = privacy(tab);
+      if (
+        controller.signal.aborted ||
+        !matchesScopedNavigation(request, tab, windowId, incognito, browser.extension.inIncognitoContext)
+      ) {
         return { ok: false, translationKey: 'errors.invalidUrl' };
       }
-      windowId = tab.windowId;
-      // Keep private-window requests out of shared cache and history.
-      if (tab.incognito) {
-        const { result, source } = await new AnalysisCoordinator().analyze(request.origin, {
-          forceRefresh: true,
-          signal: controller.signal,
-        });
+      // Private requests never prepare or flush the regular cache or record history.
+      if (incognito === true) {
+        const { result, source } = await analyzePrivateOrigin(request.origin, controller.signal);
         if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
         return { ok: true, result, source };
       }
@@ -421,7 +433,10 @@ export default defineBackground(() => {
   }
   // Event listeners must be registered synchronously for Chrome MV3.
   browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-    if (tab.incognito) return;
+    if (privacy(tab) !== false) {
+      lifecycle.cancel(tabId);
+      return;
+    }
 
     if (changeInfo.url) {
       lifecycle.cancel(tabId);
@@ -449,13 +464,14 @@ export default defineBackground(() => {
   browser.tabs.onActivated.addListener(({ tabId }) => {
     void (async () => {
       try {
+        const tab = await browser.tabs.get(tabId);
+        if (!tab.url || privacy(tab) !== false) return;
         const [stored, permitted] = await Promise.all([
           browser.storage.local.get(BACKGROUND_ANALYSIS_ENABLED_KEY),
           browser.permissions.contains({ permissions: ['tabs'] }),
         ]);
         if (stored[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true || !permitted) return;
-        const tab = await browser.tabs.get(tabId);
-        if (tab.url && !tab.incognito) await analyzeActiveOrigin(tab.url, tabId);
+        await analyzeActiveOrigin(tab.url, tabId);
       } catch {
         console.debug('[PhishGuard] Could not inspect active tab');
       }
@@ -497,6 +513,7 @@ export default defineBackground(() => {
         browser.runtime.id,
         browser.runtime.getURL('/popup.html'),
         async () => {
+          if (browser.extension.inIncognitoContext) return undefined;
           const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
           return tab;
         },
@@ -542,7 +559,7 @@ export default defineBackground(() => {
       .query({ active: true, currentWindow: true })
       .then((tabs) => {
         const tab = tabs[0];
-        if (tab?.id !== undefined && tab.url && !tab.incognito) {
+        if (tab?.id !== undefined && tab.url && privacy(tab) === false) {
           void analyzeActiveOrigin(tab.url, tab.id);
         }
       })

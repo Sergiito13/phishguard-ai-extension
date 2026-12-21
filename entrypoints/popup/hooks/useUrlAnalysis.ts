@@ -6,7 +6,7 @@ import {
   shouldStartAnalysis,
   type PopupRecoveryState,
 } from '../../../lib/analysis/recoveryActions';
-import { makeBoundAnalysisMessage, matchesNavigation } from '../../../lib/analysis/analysisContext';
+import { analysisPrivacy, makeBoundAnalysisMessage, matchesNavigation } from '../../../lib/analysis/analysisContext';
 import { ANALYSIS_PORT, requestOverPort } from '../../../lib/analysis/analysisPort';
 import type { AnalysisResponse } from '../../../types/analysis';
 import type { ActiveTabState } from './useActiveTab';
@@ -47,7 +47,11 @@ export function useUrlAnalysis(website: ActiveTabState) {
         if (!current()) return;
         const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
         if (!current()) return;
-        if (!matchesNavigation(message, tab)) {
+        if (
+          !matchesNavigation(message, tab) ||
+          analysisPrivacy(tab, browser.extension.inIncognitoContext) !==
+            (context.historyContext === undefined)
+        ) {
           publish(idle);
           return;
         }

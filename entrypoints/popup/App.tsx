@@ -59,6 +59,7 @@ function App() {
       preferences.status === 'ready' &&
       preferences.autoAnalyzeOnOpen &&
       website.status === 'ready' &&
+      website.historyContext !== undefined &&
       analysis.status === 'idle' &&
       !hasOpenedSettings.current
     ) {
