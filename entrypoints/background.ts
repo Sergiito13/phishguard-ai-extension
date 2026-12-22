@@ -32,8 +32,9 @@ import {
   INTERFACE_LANGUAGE_KEY,
   IN_PAGE_WARNINGS_ENABLED_KEY,
 } from '../lib/preferences/analysisPreferences';
-import es from '../i18n/locales/es.json';
-import en from '../i18n/locales/en.json';
+// Keep the full dictionaries in the popup, not in the independent background bundle.
+import { inPageAlert as esInPageAlert, threatAlert as esThreatAlert } from '../i18n/locales/es.json';
+import { inPageAlert as enInPageAlert, threatAlert as enThreatAlert } from '../i18n/locales/en.json';
 
 // A badge is scoped to a browser TAB, not globally to all websites.
 // This bridge supports Chrome MV3 (action) and Firefox MV2 (browserAction).
@@ -177,7 +178,7 @@ export default defineBackground(() => {
       const latest = await readWarningPreferences((keys) => browser.storage.local.get(keys));
       if (!latest.enabled) return;
       const code = latest.language ?? browser.i18n.getUILanguage();
-      const texts = code.toLowerCase().startsWith('es') ? es.inPageAlert : en.inPageAlert;
+      const texts = code.toLowerCase().startsWith('es') ? esInPageAlert : enInPageAlert;
 
       if (
         signal.aborted ||
@@ -279,7 +280,7 @@ export default defineBackground(() => {
     const chosenLanguage = stored[INTERFACE_LANGUAGE_KEY];
     const browserLanguage = browser.i18n.getUILanguage();
     const language = typeof chosenLanguage === 'string' ? chosenLanguage : browserLanguage;
-    const messages = language.toLowerCase().startsWith('es') ? es.threatAlert : en.threatAlert;
+    const messages = language.toLowerCase().startsWith('es') ? esThreatAlert : enThreatAlert;
     const hostname = new URL(origin).hostname.slice(0, 60);
 
     try {
