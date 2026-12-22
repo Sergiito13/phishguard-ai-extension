@@ -1,5 +1,6 @@
 import type { AnalysisResponse } from '../../types/analysis';
 import { analyzeUrl, AnalysisApiError } from '../api/analysis';
+import { logDiagnostic } from '../diagnostics/privacyLogger';
 import { AnalysisCache } from './analysisCache';
 import { normalizeOrigin } from './normalizeOrigin';
 
@@ -87,8 +88,8 @@ export class AnalysisCoordinator {
           if (ticket !== undefined) {
             try {
               await history.record({ ...classification }, ticket, controller.signal);
-            } catch (error) {
-              console.warn('[PhishGuard] History write failed:', error);
+            } catch {
+              logDiagnostic('history.write-failed');
             }
           }
           if (controller.signal.aborted) throw abortError();
@@ -113,8 +114,8 @@ export class AnalysisCoordinator {
   ): Promise<number | undefined> {
     try {
       return await history.begin();
-    } catch (error) {
-      console.warn('[PhishGuard] History consent read failed:', error);
+    } catch {
+      logDiagnostic('history.consent-read-failed');
       return undefined;
     }
   }

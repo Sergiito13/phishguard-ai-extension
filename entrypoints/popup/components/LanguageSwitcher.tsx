@@ -5,6 +5,7 @@ import { browser } from 'wxt/browser';
 
 import { SUPPORTED_LANGUAGES } from '../../../i18n/languages';
 import { INTERFACE_LANGUAGE_KEY } from '../../../lib/preferences/analysisPreferences';
+import { logDiagnostic } from '../../../lib/diagnostics/privacyLogger';
 
 import '../LanguageSwitcher.css';
 
@@ -43,8 +44,8 @@ export function LanguageSwitcher() {
     // Background notifications also follow an explicitly selected language.
     try {
       await browser.storage.local.set({ [INTERFACE_LANGUAGE_KEY]: language });
-    } catch (error) {
-      console.warn('Unable to synchronize notification language', error);
+    } catch {
+      logDiagnostic('preferences.language-sync-failed');
     }
     setOpen(false);
   }

@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 
 import { createAnalysisClient } from '../lib/api/analysis';
 import { toAnalysisErrorReply } from '../lib/api/errorClassification';
+import { logAnalysisFailure, logDiagnostic } from '../lib/diagnostics/privacyLogger';
 import { AnalysisCoordinator, analyzePrivateOrigin } from '../lib/analysis/analysisCoordinator';
 import { AnalysisLifecycle } from '../lib/analysis/analysisLifecycle';
 import { SessionCache } from '../lib/analysis/sessionCache';
@@ -118,7 +119,7 @@ export default defineBackground(() => {
       }
     } catch {
       // A tab may have closed while its badge was being updated.
-      console.debug('[PhishGuard] Could not update tab badge');
+      logDiagnostic('background.badge-update-failed');
     }
   }
 
@@ -214,7 +215,7 @@ export default defineBackground(() => {
       }
     } catch {
       // E.g. DNS error pages, browser internal pages, sites where injection is blocked.
-      console.debug('[PhishGuard] In-page warning not available');
+      logDiagnostic('background.warning-unavailable');
     }
   }
 
@@ -293,7 +294,7 @@ export default defineBackground(() => {
       });
       rememberNotification(origin);
     } catch {
-      console.warn('[PhishGuard] Could not display threat notification');
+      logDiagnostic('background.notification-failed');
     }
   }
 
@@ -359,7 +360,7 @@ export default defineBackground(() => {
       }
     } catch (error) {
       if (!context.signal.aborted) {
-        console.warn('[PhishGuard] Background analysis failed:', toAnalysisErrorReply(error).translationKey);
+        logAnalysisFailure(error);
       }
       // A failure is not a classification: never cache or display it as safe.
     } finally {
@@ -474,7 +475,7 @@ export default defineBackground(() => {
         if (stored[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true || !permitted) return;
         await analyzeActiveOrigin(tab.url, tabId);
       } catch {
-        console.debug('[PhishGuard] Could not inspect active tab');
+        logDiagnostic('background.tab-inspection-failed');
       }
     })();
   });
@@ -564,7 +565,7 @@ export default defineBackground(() => {
           void analyzeActiveOrigin(tab.url, tab.id);
         }
       })
-      .catch(() => console.debug('[PhishGuard] Could not read tab'));
+      .catch(() => logDiagnostic('background.tab-read-failed'));
   });
 
   browser.permissions.onRemoved.addListener((removed) => {
@@ -574,7 +575,7 @@ export default defineBackground(() => {
       clearNotifications: () => notifiedOrigins.clear(),
       write: (changes) => browser.storage.local.set(changes),
     }).catch(() =>
-      console.warn('[PhishGuard] Could not persist revoked permissions'),
+      logDiagnostic('preferences.permission-repair-failed'),
     );
   });
 });
