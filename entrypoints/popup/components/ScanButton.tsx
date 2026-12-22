@@ -7,6 +7,7 @@ interface ScanButtonProps {
   disabledReason?: string;
   isScanning?: boolean;
   hasResult?: boolean;
+  retryableError?: boolean;
 }
 
 export function ScanButton({
@@ -15,13 +16,14 @@ export function ScanButton({
   disabledReason,
   isScanning = false,
   hasResult = false,
+  retryableError = false,
 }: ScanButtonProps) {
   const { t } = useTranslation();
   const isDisabled = disabled || isScanning || !onScan;
   const buttonTitle = disabled ? (disabledReason ?? t('scan.disabled')) : undefined;
   const buttonLabel = isScanning
     ? t('scan.scanning')
-    : hasResult
+    : hasResult || retryableError
       ? t('scan.again')
       : t('scan.analyze');
 

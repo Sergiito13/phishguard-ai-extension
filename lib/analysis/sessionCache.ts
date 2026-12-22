@@ -1,4 +1,7 @@
+import { StorageDeadline } from '../storage/storageDeadline';
 import { AnalysisCache } from './analysisCache';
+
+export type CacheClearScope = 'session' | 'memory';
 
 export const SESSION_CACHE_KEY = 'phishguard:analysisSessionCache:v1';
 
@@ -16,6 +19,8 @@ export class SessionCache extends AnalysisCache {
   private revision = 0;
   private writeQueued = false;
   private restoring = false;
+  private readonly reads = new StorageDeadline();
+  private readonly writes = new StorageDeadline();
 
   constructor(
     private readonly storage?: SessionStorage,
@@ -30,7 +35,9 @@ export class SessionCache extends AnalysisCache {
     if (this.initialization) return this.initialization;
     const revision = this.revision;
     this.initialization = this.enqueue(async () => {
-      const stored = await this.storage?.get(SESSION_CACHE_KEY);
+      const storage = this.storage;
+      if (!storage) return;
+      const stored = await this.reads.run(() => storage.get(SESSION_CACHE_KEY));
       if (revision !== this.revision || !stored) return;
       // restore() calls the virtual set() for each entry. Persist the final,
       // validated snapshot once, without enqueuing a write per restored entry.
@@ -53,15 +60,30 @@ export class SessionCache extends AnalysisCache {
   }
 
   private async write(): Promise<void> {
-    if (!this.storage) return;
+    const storage = this.storage;
+    if (!storage) return;
+    const revision = this.revision;
     const entries = this.snapshot();
-    if (entries.length === 0) await this.storage.remove(SESSION_CACHE_KEY);
-    else await this.storage.set({ [SESSION_CACHE_KEY]: entries });
+    await this.writes.run(
+      () =>
+        entries.length === 0
+          ? storage.remove(SESSION_CACHE_KEY)
+          : storage.set({ [SESSION_CACHE_KEY]: entries }),
+      () => {
+        // A late write may have persisted an obsolete snapshot. Reconcile only
+        // newer mutations, never retry the same failed snapshot indefinitely.
+        if (revision !== this.revision) this.scheduleWrite();
+      },
+    );
   }
 
   private changed(): void {
     if (this.restoring) return;
     this.revision++;
+    this.scheduleWrite();
+  }
+
+  private scheduleWrite(): void {
     if (!this.storage || this.writeQueued) return;
     this.writeQueued = true;
     void this.enqueue(async () => {
@@ -95,7 +117,24 @@ export class SessionCache extends AnalysisCache {
     this.changed();
   }
 
-  /** Await pending persistence, e.g. before acknowledging a background request. */
+  /** User-requested deletion: no success on a failed or still-pending native write.
+   * The regular analysis gate must prevent new mutations throughout this operation.
+   */
+  async clearForPrivacy(): Promise<CacheClearScope> {
+    super.clear();
+    const revision = ++this.revision;
+    // A cold background must never restore the pre-clear snapshot later.
+    this.initialization ??= Promise.resolve();
+    await this.flush();
+    if (revision !== this.revision) throw new Error('Cache changed during clear');
+    if (!this.storage) return 'memory';
+    // Unlike flush(), this attempt exposes storage rejection/timeout/pending.
+    await this.write();
+    if (revision !== this.revision) throw new Error('Cache changed during clear');
+    return 'session';
+  }
+
+  /** Await queued best-effort attempts; a timed-out native write may still be pending. */
   async flush(): Promise<void> {
     // Queue may grow during restoration or while a write is in flight.
     let pending: Promise<void>;

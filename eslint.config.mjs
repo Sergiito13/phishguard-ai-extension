@@ -27,5 +27,21 @@ export default tseslint.config(
     rules: reactHooks.configs.flat.recommended.rules,
   },
 
+  // Production diagnostics must pass through the closed, privacy-safe logger.
+  {
+    files: ['{entrypoints,lib,i18n,types}/**/*.{ts,tsx,js,mjs}'],
+    ignores: ['**/*.{test,spec}.{ts,tsx,js,mjs}', 'lib/diagnostics/privacyLogger.ts'],
+    rules: {
+      'no-console': 'error',
+      'no-restricted-globals': ['error', { name: 'console', message: 'Use the privacy logger.' }],
+      'no-restricted-properties': [
+        'error',
+        { object: 'globalThis', property: 'console', message: 'Use the privacy logger.' },
+        { object: 'window', property: 'console', message: 'Use the privacy logger.' },
+        { object: 'self', property: 'console', message: 'Use the privacy logger.' },
+      ],
+    },
+  },
+
   prettier,
 );

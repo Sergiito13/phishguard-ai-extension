@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { AnalysisApiError } from '../../../lib/api/analysisContract';
-import { makeBoundAnalysisMessage, matchesNavigation } from '../../../lib/analysis/analysisContext';
+import {
+  planPopupRecovery,
+  shouldStartAnalysis,
+  type PopupRecoveryState,
+} from '../../../lib/analysis/recoveryActions';
+import { analysisPrivacy, makeBoundAnalysisMessage, matchesNavigation } from '../../../lib/analysis/analysisContext';
 import { ANALYSIS_PORT, requestOverPort } from '../../../lib/analysis/analysisPort';
 import type { AnalysisResponse } from '../../../types/analysis';
 import type { ActiveTabState } from './useActiveTab';
 
 export type UrlAnalysisState =
-  | { status: 'idle' }
+  | PopupRecoveryState
   | { status: 'scanning' }
-  | { status: 'success'; result: AnalysisResponse }
-  | { status: 'error'; translationKey: string; interpolation?: Record<string, string | number> };
+  | { status: 'success'; result: AnalysisResponse };
 
 const idle: UrlAnalysisState = { status: 'idle' };
 
@@ -25,7 +29,7 @@ export function useUrlAnalysis(website: ActiveTabState) {
 
   const analyze = useCallback(
     async (forceRefresh = false) => {
-      if (!context) return;
+      if (!context || !shouldStartAnalysis(context, pending.current)) return;
       pending.current?.controller.abort();
       const controller = new AbortController();
       const request = { context, controller };
@@ -43,7 +47,11 @@ export function useUrlAnalysis(website: ActiveTabState) {
         if (!current()) return;
         const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
         if (!current()) return;
-        if (!matchesNavigation(message, tab)) {
+        if (
+          !matchesNavigation(message, tab) ||
+          analysisPrivacy(tab, browser.extension.inIncognitoContext) !==
+            (context.historyContext === undefined)
+        ) {
           publish(idle);
           return;
         }
@@ -56,15 +64,7 @@ export function useUrlAnalysis(website: ActiveTabState) {
         publish({ status: 'success', result: reply.result });
       } catch (error) {
         if (!current()) return;
-        if (error instanceof AnalysisApiError) {
-          publish({
-            status: 'error',
-            translationKey: error.translationKey,
-            interpolation: error.interpolation,
-          });
-        } else {
-          publish({ status: 'error', translationKey: 'errors.unexpected' });
-        }
+        publish(planPopupRecovery(error));
       } finally {
         if (pending.current === request) pending.current = null;
       }
@@ -79,5 +79,11 @@ export function useUrlAnalysis(website: ActiveTabState) {
     [context],
   );
 
-  return { state, analyze };
+  const reset = useCallback(() => {
+    pending.current?.controller.abort();
+    pending.current = null;
+    setSnapshot({ context: undefined, state: idle });
+  }, []);
+
+  return { state, analyze, reset };
 }

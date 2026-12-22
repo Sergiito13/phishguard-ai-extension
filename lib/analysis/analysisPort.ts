@@ -3,6 +3,8 @@ import type { AnalysisMessage, AnalysisReply } from './analysisMessages';
 import { parseAnalysisReply } from './analysisReply';
 
 export const ANALYSIS_PORT = 'phishguard:analysis';
+// Allow time for browser IPC and storage in addition to the 15-second HTTP deadline.
+export const ANALYSIS_PORT_TIMEOUT_MS = 30_000;
 
 interface PortEvent<T> {
   addListener(listener: T): void;
@@ -27,6 +29,7 @@ export function requestOverPort(
     function cleanup() {
       if (settled) return false;
       settled = true;
+      clearTimeout(timer);
       signal.removeEventListener('abort', abort);
       port.onMessage.removeListener(receive);
       port.onDisconnect.removeListener(disconnected);
@@ -57,6 +60,18 @@ export function requestOverPort(
       }
       resolve(reply);
     }
+    if (signal.aborted) {
+      close();
+      reject(new DOMException('Analysis cancelled', 'AbortError'));
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      if (!cleanup()) return;
+      close();
+      reject(new AnalysisApiError('errors.timeout'));
+    }, ANALYSIS_PORT_TIMEOUT_MS);
+
     port.onMessage.addListener(receive);
     port.onDisconnect.addListener(disconnected);
     signal.addEventListener('abort', abort, { once: true });

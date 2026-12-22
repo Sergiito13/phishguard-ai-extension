@@ -107,6 +107,15 @@
     "invalidScore": "El servidor ha devuelto una puntuación no válida.",
     "unexpected": "Se ha producido un error inesperado."
   },
+  "recovery": {
+    "cooldown": "El servicio está temporalmente limitado. Espera antes de volver a analizar.",
+    "rateLimited": "Se alcanzó el límite de solicitudes (HTTP {{status}}). Espera antes de volver a analizar.",
+    "modelUnavailable": "El modelo no está disponible temporalmente. Inténtalo más tarde.",
+    "authorization": "Acceso al servidor denegado (HTTP {{status}}). Revisa la autorización antes de volver a analizar.",
+    "server": "El servidor ha fallado (HTTP {{status}}). Inténtalo más tarde.",
+    "httpClient": "El servidor rechazó la solicitud (HTTP {{status}}). Revisa la configuración antes de volver a analizar.",
+    "invalidResponse": "No se pudo validar la respuesta del análisis. Revisa el servicio antes de volver a analizar."
+  },
   "footer": {
     "poweredBy": "Powered by PhishGuard AI"
   },
@@ -118,7 +127,8 @@
       "title": "Preferencias de análisis",
       "autoAnalyzeLabel": "Analizar al abrir la extensión",
       "autoAnalyzeDescription": "Analiza el dominio de la pestaña activa al abrir el popup.",
-      "storageError": "No se pudo acceder al almacenamiento de preferencias. El análisis manual sigue disponible.",
+      "storageError": "No se pudieron verificar los ajustes. Los valores mostrados pueden no estar actualizados. El análisis manual sigue disponible.",
+      "retry": "Reintentar carga de ajustes",
       "backgroundLabel": "Analizar durante la navegación",
       "backgroundDescription": "Analiza la pestaña activa al visitar o cambiar de sitio web, sin abrir la extensión. Solicita permiso para leer las URL de las pestañas.",
       "backgroundPermissionDenied": "No se concedió el permiso de pestañas. El análisis en segundo plano sigue desactivado.",
@@ -141,6 +151,35 @@
       "checkingButton": "Comprobando…",
       "healthNote": "Muestra la última comprobación del servicio FastAPI, no la disponibilidad del modelo ML."
     },
+    "cache": {
+      "label": "Caché de análisis",
+      "description": "Borra los resultados temporales y cancela los análisis regulares en curso. No elimina el historial ni cambia las preferencias.",
+      "unavailable": "Disponible únicamente desde una ventana normal.",
+      "clear": "Borrar caché",
+      "pending": "Borrando…",
+      "session": "Caché de memoria y de sesión borrada.",
+      "memory": "Caché de memoria borrada. El almacenamiento de sesión no se ha podido comprobar.",
+      "error": "No se pudo confirmar el borrado. Inténtalo de nuevo."
+    },
+    "dataReset": {
+      "label": "Restablecer datos de análisis",
+      "description": "Borra historial y caché, desactiva los análisis opcionales y restablece la retención. Conserva idioma y permisos del navegador.",
+      "confirm": "Confirmar restablecimiento",
+      "clear": "Restablecer datos",
+      "cancel": "Cancelar",
+      "session": "Datos y preferencias de análisis restablecidos.",
+      "memory": "Datos y memoria restablecidos; sesión sin verificar.",
+      "error": "Restablecimiento no confirmado. Puede haber cambios parciales."
+    },
+    "dataExport": {
+      "label": "Exportar mis datos",
+      "description": "Descarga las preferencias guardadas y el historial de análisis en JSON. El archivo no está cifrado y contiene orígenes visitados. Guárdalo de forma privada.",
+      "unavailable": "Disponible únicamente desde una ventana normal.",
+      "download": "Exportar JSON",
+      "pending": "Preparando…",
+      "requested": "Descarga solicitada. Comprueba las descargas del navegador.",
+      "error": "No se pudo preparar la exportación. Inténtalo de nuevo."
+    },
     "privacy": {
       "title": "Privacidad y seguridad",
       "manualTitle": "Control de tus análisis",
@@ -157,6 +196,11 @@
       "label": "Guardar historial de análisis",
       "description": "Guarda hasta 50 análisis en este navegador. Desactivado por defecto.",
       "open": "Ver historial",
+      "retention": "Conservar historial",
+      "retentionNote": "Aplicar elimina los registros caducados. Máximo 50; limpieza al usar el historial.",
+      "noAgeLimit": "Sin límite de edad",
+      "days": "{{days}} días",
+      "applyRetention": "Aplicar",
       "unavailable": "El historial solo está disponible en una ventana de navegación normal verificada."
     }
   },
@@ -165,7 +209,7 @@
     "subtitle": "Análisis guardados en este navegador",
     "back": "Volver",
     "loading": "Cargando historial…",
-    "disabled": "El guardado está desactivado; los registros anteriores se conservan.",
+    "disabled": "El guardado está desactivado; los registros se conservan según el plazo elegido.",
     "enableSettings": "Abrir configuración",
     "emptyTitle": "Aún no hay análisis guardados",
     "emptyDescription": "Activa el historial en Configuración y analiza una URL. Solo se guardan resultados posteriores a la activación.",

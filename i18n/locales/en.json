@@ -107,6 +107,15 @@
     "invalidScore": "The server returned an invalid score.",
     "unexpected": "An unexpected error occurred."
   },
+  "recovery": {
+    "cooldown": "The service is temporarily limited. Wait before analyzing again.",
+    "rateLimited": "The request limit was reached (HTTP {{status}}). Wait before analyzing again.",
+    "modelUnavailable": "The model is temporarily unavailable. Try again later.",
+    "authorization": "Server access was denied (HTTP {{status}}). Check authorization before analyzing again.",
+    "server": "The server failed (HTTP {{status}}). Try again later.",
+    "httpClient": "The server rejected the request (HTTP {{status}}). Check the configuration before analyzing again.",
+    "invalidResponse": "The analysis response could not be validated. Check the service before analyzing again."
+  },
   "footer": {
     "poweredBy": "Powered by PhishGuard AI"
   },
@@ -118,7 +127,8 @@
       "title": "Analysis preferences",
       "autoAnalyzeLabel": "Analyze when opening the extension",
       "autoAnalyzeDescription": "Analyzes the active tab’s domain when the popup opens.",
-      "storageError": "Could not access preference storage. Manual analysis is still available.",
+      "storageError": "Could not verify preferences. Displayed values may be out of date. Manual analysis is still available.",
+      "retry": "Retry loading preferences",
       "backgroundLabel": "Analyze while browsing",
       "backgroundDescription": "Analyzes the active tab when you visit or switch websites, without opening the extension. Requires permission to read tab URLs.",
       "backgroundPermissionDenied": "Tab access was not granted. Background analysis remains disabled.",
@@ -141,6 +151,35 @@
       "checkingButton": "Checking…",
       "healthNote": "Shows the last FastAPI service check, not ML model availability."
     },
+    "cache": {
+      "label": "Analysis cache",
+      "description": "Clear temporary results and cancel regular analyses in progress. This does not delete history or change preferences.",
+      "unavailable": "Available only from a regular window.",
+      "clear": "Clear cache",
+      "pending": "Clearing…",
+      "session": "Memory and session cache cleared.",
+      "memory": "Memory cache cleared. Session storage could not be verified.",
+      "error": "Could not confirm the clear. Please try again."
+    },
+    "dataReset": {
+      "label": "Reset analysis data",
+      "description": "Delete history and cache, turn off analysis opt-ins and reset retention. Language and browser permissions stay unchanged.",
+      "confirm": "Confirm reset",
+      "clear": "Reset data",
+      "cancel": "Cancel",
+      "session": "Analysis data and preferences reset.",
+      "memory": "Data reset and memory cleared; session storage unverified.",
+      "error": "Reset not confirmed. Some changes may already have occurred."
+    },
+    "dataExport": {
+      "label": "Export my data",
+      "description": "Download saved preferences and analysis history in JSON. The file is not encrypted and contains visited origins. Keep it private.",
+      "unavailable": "Available only from a regular window.",
+      "download": "Export JSON",
+      "pending": "Preparing…",
+      "requested": "Download requested. Check your browser downloads.",
+      "error": "Export could not be prepared. Please try again."
+    },
     "privacy": {
       "title": "Privacy and security",
       "manualTitle": "You control the analysis",
@@ -157,6 +196,11 @@
       "label": "Save analysis history",
       "description": "Store up to 50 analyses in this browser. Off by default.",
       "open": "View history",
+      "retention": "Keep history",
+      "retentionNote": "Apply deletes expired records. Max 50; cleanup when history is used.",
+      "noAgeLimit": "No age limit",
+      "days": "{{days}} days",
+      "applyRetention": "Apply",
       "unavailable": "History is only available in a verified regular browsing window."
     }
   },
@@ -165,7 +209,7 @@
     "subtitle": "Analyses saved in this browser",
     "back": "Back",
     "loading": "Loading history…",
-    "disabled": "Saving is disabled; previous records remain available.",
+    "disabled": "Saving is disabled; records follow the selected retention period.",
     "enableSettings": "Open settings",
     "emptyTitle": "No saved analyses yet",
     "emptyDescription": "Enable history in Settings and analyze a URL. Only results produced after opting in are saved.",

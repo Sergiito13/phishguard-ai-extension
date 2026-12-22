@@ -1,4 +1,4 @@
-import { API_BASE_URL } from './analysisContract';
+import { API_BASE_URL, API_PRIVACY_OPTIONS } from './analysisContract';
 
 export const HEALTH_TIMEOUT_MS = 6000;
 export const HEALTH_SUCCESS_TTL_MS = 10_000;
@@ -46,11 +46,11 @@ export function createHealthClient(
 
   async function fetchHealth(signal: AbortSignal): Promise<ApiHealthResult> {
     const response = await request(`${API_BASE_URL}/health`, {
+      ...API_PRIVACY_OPTIONS,
       method: 'GET',
-      cache: 'no-store',
       signal,
     });
-    if (!response.ok) return { status: 'disconnected' };
+    if (response.redirected || !response.ok) return { status: 'disconnected' };
     const body: unknown = await response.json();
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return { status: 'disconnected' };

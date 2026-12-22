@@ -1,13 +1,37 @@
+import type { SessionStorage } from '../analysis/sessionCache';
+import {
+  BreakerSession,
+  FAILURE_LIMIT,
+  FAILURE_COOLDOWN_MS,
+  MAX_RETRY_AFTER_MS,
+} from './breakerSession';
 import type { AnalysisRequest, AnalysisResponse } from '../../types/analysis';
 import { normalizeOrigin } from '../analysis/normalizeOrigin';
-import { API_BASE_URL, AnalysisApiError } from './analysisContract';
+import { API_BASE_URL, API_PRIVACY_OPTIONS, AnalysisApiError } from './analysisContract';
+import { classifyAnalysisError } from './errorClassification';
 
 // Preserve the existing public API and error class identity for consumers and tests.
 export { API_BASE_URL, AnalysisApiError } from './analysisContract';
 
 export const ANALYSIS_TIMEOUT_MS = 15_000;
-export const FAILURE_COOLDOWN_MS = 15_000;
-const FAILURE_LIMIT = 3;
+export { FAILURE_COOLDOWN_MS };
+
+/** Accept delay-seconds or canonical HTTP dates; bound local recovery delays. */
+function retryDelay(value: string | null, wallNow: () => number): number {
+  const header = value?.trim();
+  if (!header) return FAILURE_COOLDOWN_MS;
+  let delay: number;
+  if (/^[0-9]+$/.test(header)) {
+    delay = Number(header) * 1000;
+  } else {
+    const date = Date.parse(header);
+    if (!Number.isFinite(date) || new Date(date).toUTCString() !== header) {
+      return FAILURE_COOLDOWN_MS;
+    }
+    delay = date - wallNow();
+  }
+  return Math.min(MAX_RETRY_AFTER_MS, Math.max(FAILURE_COOLDOWN_MS, delay));
+}
 
 function cancelled(): DOMException {
   return new DOMException('Analysis cancelled', 'AbortError');
@@ -48,25 +72,32 @@ function validateResponse(value: unknown, origin: string, requestUrl: string): A
   };
 }
 
-function isTransient(error: unknown): boolean {
-  if (!(error instanceof AnalysisApiError)) return false;
-  const status = error.interpolation?.status;
-  return (
-    ['errors.connection', 'errors.timeout', 'errors.modelUnavailable'].includes(
-      error.translationKey,
-    ) ||
-    (error.translationKey === 'errors.http' &&
-      typeof status === 'number' &&
-      (status === 429 || status >= 500))
-  );
-}
-
-/** Shared, memory-only backend protection. Cache hits bypass this client. */
-export function createAnalysisClient(now: () => number = Date.now) {
+/** Per-client backend protection. Cache hits bypass this client. */
+export function createAnalysisClient(
+  now: () => number = () => performance.now(),
+  wallNow: () => number = Date.now,
+  storage?: SessionStorage,
+) {
   let failures = 0;
-  let blockedUntil = 0;
+  let blockedUntil: number | undefined;
   let probing = false;
   let generation = 0;
+
+  const session = storage && new BreakerSession(storage, wallNow);
+  let loading = session?.read().then((state) => {
+    if (state) {
+      failures = state.failures;
+      if (state.remaining !== undefined) blockedUntil = now() + state.remaining;
+    }
+    loading = undefined;
+  });
+
+  function open(delay: number) {
+    failures = FAILURE_LIMIT;
+    blockedUntil = now() + delay;
+    generation++;
+    session?.save(failures, delay);
+  }
 
   return async function analyze(url: string, signal?: AbortSignal): Promise<AnalysisResponse> {
     if (signal?.aborted) throw cancelled();
@@ -76,8 +107,23 @@ export function createAnalysisClient(now: () => number = Date.now) {
         normalized.reason === 'invalid_url' ? 'errors.invalidUrl' : 'errors.unsupportedUrl',
       );
     }
-    if (now() < blockedUntil || probing) throw new AnalysisApiError('errors.cooldown');
-    const isProbe = blockedUntil !== 0;
+    if (loading) {
+      if (signal) {
+        const ready = loading;
+        await new Promise<void>((resolve, reject) => {
+          const abort = () => reject(cancelled());
+          signal.addEventListener('abort', abort, { once: true });
+          void ready.then(() => {
+            signal.removeEventListener('abort', abort);
+            resolve();
+          });
+        });
+      } else await loading;
+      if (signal?.aborted) throw cancelled();
+    }
+    if ((blockedUntil !== undefined && now() < blockedUntil) || probing)
+      throw new AnalysisApiError('errors.cooldown');
+    const isProbe = blockedUntil !== undefined;
     if (isProbe) probing = true;
     const currentGeneration = generation;
     const controller = new AbortController();
@@ -96,21 +142,30 @@ export function createAnalysisClient(now: () => number = Date.now) {
     signal?.addEventListener('abort', onAbort, { once: true });
     if (signal?.aborted) onAbort();
 
+    let cooldown = FAILURE_COOLDOWN_MS;
     const request = async (): Promise<AnalysisResponse> => {
       const body: AnalysisRequest = { url: normalized.requestUrl };
       let response: Response;
       try {
         response = await fetch(`${API_BASE_URL}/analyze`, {
+          ...API_PRIVACY_OPTIONS,
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
           signal: controller.signal,
         });
-      } catch (error) {
+      } catch {
         if (controller.signal.aborted) throw cancelled();
-        throw new AnalysisApiError('errors.connection', undefined, { cause: error });
+        // Network errors may include request URLs or transport details.
+        throw new AnalysisApiError('errors.connection');
       }
+      // A native fetch with redirect:error rejects before following a redirect.
+      // Also reject redirected responses returned by a substituted transport.
+      if (response.redirected) throw new AnalysisApiError('errors.invalidResponse');
       if (!response.ok) {
+        if (response.status === 429 || response.status === 503) {
+          cooldown = retryDelay(response.headers.get('Retry-After'), wallNow);
+        }
         if (response.status === 422) throw new AnalysisApiError('errors.invalidUrl');
         if (response.status === 503) throw new AnalysisApiError('errors.modelUnavailable');
         throw new AnalysisApiError('errors.http', { status: response.status });
@@ -128,28 +183,24 @@ export function createAnalysisClient(now: () => number = Date.now) {
       const result = await Promise.race([stop, request()]);
       if (signal?.aborted) throw cancelled();
       if (generation === currentGeneration) {
+        if (failures) session?.save(0);
         failures = 0;
-        blockedUntil = 0;
+        blockedUntil = undefined;
       }
       return result;
     } catch (error) {
       if (!signal?.aborted && generation === currentGeneration) {
-        if (isTransient(error)) {
+        const failure = classifyAnalysisError(error);
+        if (failure.breakerAction !== 'ignore') {
           failures++;
-          if (
-            isProbe ||
-            failures >= FAILURE_LIMIT ||
-            (error instanceof AnalysisApiError &&
-              (error.translationKey === 'errors.modelUnavailable' ||
-                error.interpolation?.status === 429))
-          ) {
-            blockedUntil = now() + FAILURE_COOLDOWN_MS;
-            generation++;
+          if (isProbe || failures >= FAILURE_LIMIT || failure.breakerAction === 'open') {
+            open(cooldown);
+          } else {
+            session?.save(failures);
           }
-        } else if (isProbe) {
-          // A malformed response must not reopen the circuit as healthy.
-          blockedUntil = now() + FAILURE_COOLDOWN_MS;
-          generation++;
+        } else if (isProbe && failure.kind !== 'cancelled') {
+          // A failed probe is not evidence that the circuit is healthy.
+          open(FAILURE_COOLDOWN_MS);
         }
       }
       throw error;

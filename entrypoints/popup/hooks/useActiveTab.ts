@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { normalizeOrigin } from '../../../lib/analysis/normalizeOrigin';
-import { NavigationRevision } from '../../../lib/analysis/analysisContext';
+import { analysisPrivacy, NavigationRevision } from '../../../lib/analysis/analysisContext';
 import { regularHistoryContext, type HistoryContext } from '../../../lib/history/historyAccess';
 
 export type ActiveTabState = (
@@ -26,7 +26,14 @@ export function useActiveTab(): ActiveTabState {
         activeTabId = tab?.id;
         activeWindowId = tab?.windowId;
         const historyContext = regularHistoryContext(tab, browser.extension.inIncognitoContext);
-        if (!tab?.url || tab.id === undefined) {
+        const incognito = analysisPrivacy(tab, browser.extension.inIncognitoContext);
+        if (
+          !tab?.url ||
+          tab.id === undefined ||
+          tab.windowId === undefined ||
+          incognito === undefined ||
+          (incognito === false && !historyContext)
+        ) {
           setWebsite({
             status: 'unavailable',
             reason: 'no-access',

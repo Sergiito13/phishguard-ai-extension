@@ -1,5 +1,6 @@
 import type { AnalysisResponse } from '../../types/analysis';
 import { analyzeUrl, AnalysisApiError } from '../api/analysis';
+import { logDiagnostic } from '../diagnostics/privacyLogger';
 import { AnalysisCache } from './analysisCache';
 import { normalizeOrigin } from './normalizeOrigin';
 
@@ -87,8 +88,8 @@ export class AnalysisCoordinator {
           if (ticket !== undefined) {
             try {
               await history.record({ ...classification }, ticket, controller.signal);
-            } catch (error) {
-              console.warn('[PhishGuard] History write failed:', error);
+            } catch {
+              logDiagnostic('history.write-failed');
             }
           }
           if (controller.signal.aborted) throw abortError();
@@ -113,8 +114,8 @@ export class AnalysisCoordinator {
   ): Promise<number | undefined> {
     try {
       return await history.begin();
-    } catch (error) {
-      console.warn('[PhishGuard] History consent read failed:', error);
+    } catch {
+      logDiagnostic('history.consent-read-failed');
       return undefined;
     }
   }
@@ -175,9 +176,14 @@ export class AnalysisCoordinator {
   }
 
   clear(): void {
+    this.cache.clear();
+    this.cancelAll();
+  }
+
+  /** Cancel consumers without changing the cache; explicit deletion owns persistence. */
+  cancelAll(): void {
     const flights = [...this.flights.values()];
     this.flights.clear();
-    this.cache.clear();
     for (const flight of flights) this.abortFlight(flight);
   }
 
@@ -191,4 +197,11 @@ export class AnalysisCoordinator {
     for (const flight of this.flights.values()) count += flight.consumers.size;
     return count;
   }
+}
+
+/** A private request gets its own ephemeral result cache and no history recorder.
+ * The private-only in-memory API client still applies its resilience limits.
+ */
+export function analyzePrivateOrigin(origin: string, signal: AbortSignal): Promise<CoordinatedAnalysis> {
+  return new AnalysisCoordinator().analyze(origin, { forceRefresh: true, signal });
 }

@@ -19,6 +19,7 @@ interface HistoryViewsProps {
   onBack: () => void;
   onOpenSettings: () => void;
   onOpenHistory: () => void;
+  onResetAnalysis: () => void;
 }
 
 /** Mounted only on demand; both secondary views share the same history session. */
@@ -29,27 +30,33 @@ export function HistoryViews({
   onBack,
   onOpenSettings,
   onOpenHistory,
+  onResetAnalysis,
 }: HistoryViewsProps) {
-  const { state: history, setEnabled, removeEntry, clearHistory } = useAnalysisHistory(context);
+  const { state: history, setEnabled, removeEntry, clearHistory, setRetentionDays } = useAnalysisHistory(context);
 
   return view === 'settings' ? (
     <DeferredView key="settings" onBack={onBack}>
       <SettingsPage
         onBack={onBack}
         preferences={preferences.state}
+        onRetryPreferences={preferences.retryPreferences}
         onAutomaticAnalysisChange={preferences.setAutoAnalyzeOnOpen}
         onBackgroundAnalysisChange={preferences.setBackgroundAnalysisEnabled}
         onThreatNotificationsChange={preferences.setThreatNotificationsEnabled}
         onInPageWarningsChange={preferences.setInPageWarningsEnabled}
         history={history}
         onHistoryChange={setEnabled}
+        onRetentionChange={setRetentionDays}
         onViewHistory={onOpenHistory}
+        context={context}
+        onResetAnalysis={onResetAnalysis}
+        onResetData={preferences.resetAnalysisData}
       />
     </DeferredView>
   ) : (
     <DeferredView key="history" onBack={onBack}>
       <HistoryPage
-        history={history}
+        history={{ ...history, busy: history.busy || preferences.state.status === 'saving' }}
         onBack={onBack}
         onOpenSettings={onOpenSettings}
         onDelete={removeEntry}
