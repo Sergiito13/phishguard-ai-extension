@@ -161,6 +161,16 @@
       "memory": "Caché de memoria borrada. El almacenamiento de sesión no se ha podido comprobar.",
       "error": "No se pudo confirmar el borrado. Inténtalo de nuevo."
     },
+    "dataReset": {
+      "label": "Restablecer datos de análisis",
+      "description": "Borra historial y caché, desactiva los análisis opcionales y restablece la retención. Conserva idioma y permisos del navegador.",
+      "confirm": "Confirmar restablecimiento",
+      "clear": "Restablecer datos",
+      "cancel": "Cancelar",
+      "session": "Datos y preferencias de análisis restablecidos.",
+      "memory": "Datos y memoria restablecidos; sesión sin verificar.",
+      "error": "Restablecimiento no confirmado. Puede haber cambios parciales."
+    },
     "dataExport": {
       "label": "Exportar mis datos",
       "description": "Descarga las preferencias guardadas y el historial de análisis en JSON. El archivo no está cifrado y contiene orígenes visitados. Guárdalo de forma privada.",

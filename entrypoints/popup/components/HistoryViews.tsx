@@ -50,12 +50,13 @@ export function HistoryViews({
         onViewHistory={onOpenHistory}
         context={context}
         onResetAnalysis={onResetAnalysis}
+        onResetData={preferences.resetAnalysisData}
       />
     </DeferredView>
   ) : (
     <DeferredView key="history" onBack={onBack}>
       <HistoryPage
-        history={history}
+        history={{ ...history, busy: history.busy || preferences.state.status === 'saving' }}
         onBack={onBack}
         onOpenSettings={onOpenSettings}
         onDelete={removeEntry}

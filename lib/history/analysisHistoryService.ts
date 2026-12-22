@@ -1,6 +1,10 @@
 import { StorageDeadline, StorageDeadlineError } from '../storage/storageDeadline';
 import type { AnalysisResponse } from '../../types/analysis';
 import {
+  AUTO_ANALYZE_ON_OPEN_KEY, BACKGROUND_ANALYSIS_ENABLED_KEY,
+  THREAT_NOTIFICATIONS_ENABLED_KEY, IN_PAGE_WARNINGS_ENABLED_KEY,
+} from '../preferences/analysisPreferences';
+import {
   HISTORY_ENABLED_KEY,
   HISTORY_ENTRIES_KEY,
   HISTORY_LIMIT,
@@ -145,6 +149,22 @@ export class AnalysisHistoryService {
       if (historyNeedsRepair(raw, entries)) changes[HISTORY_ENTRIES_KEY] = entries;
       if (Object.keys(changes).length) await this.write(changes);
     });
+  }
+
+  /** Disable consent immediately; serialize the exact reset keys with history writes. */
+  resetAnalysisData(): Promise<void> {
+    this.generation++;
+    this.consentRevision++;
+    this.recordingSuspended = true;
+    return this.enqueue(() => this.write({
+      [AUTO_ANALYZE_ON_OPEN_KEY]: false,
+      [BACKGROUND_ANALYSIS_ENABLED_KEY]: false,
+      [THREAT_NOTIFICATIONS_ENABLED_KEY]: false,
+      [IN_PAGE_WARNINGS_ENABLED_KEY]: false,
+      [HISTORY_ENABLED_KEY]: false,
+      [HISTORY_ENTRIES_KEY]: [],
+      [HISTORY_RETENTION_KEY]: 0,
+    }));
   }
 
   clear(): Promise<void> {

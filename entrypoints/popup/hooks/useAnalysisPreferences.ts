@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
+import type { CacheClearScope } from '../../../lib/analysis/sessionCache';
 
 import {
   createPreferencesRecovery,
@@ -47,8 +48,14 @@ export function useAnalysisPreferences() {
     await session.current?.change('inPageWarningsEnabled', enabled);
   }, []);
 
+  const resetAnalysisData = useCallback((operation: () => Promise<CacheClearScope>) => {
+    const recovery = session.current;
+    return recovery ? recovery.reset(operation) : Promise.reject(new Error('Preferences unavailable'));
+  }, []);
+
   return {
     state,
+    resetAnalysisData,
     retryPreferences,
     setAutoAnalyzeOnOpen,
     setBackgroundAnalysisEnabled,

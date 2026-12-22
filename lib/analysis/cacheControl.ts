@@ -24,12 +24,15 @@ export class RegularCacheControl {
     return ticket !== undefined && !this.pending && ticket === this.revision;
   }
 
-  clear(): Promise<CacheClearScope> {
-    if (this.pending) return this.pending;
+  clear(beforePurge?: () => Promise<void>): Promise<CacheClearScope> {
+    // A data reset must never be reported as succeeded by joining a cache-only clear.
+    if (this.pending) {
+      return beforePurge ? Promise.reject(new Error('Cache operation pending')) : this.pending;
+    }
     this.revision++;
     // Publish the gate before calling cancellation/storage operations.
     this.pending = Promise.resolve()
-      .then(() => this.purge())
+      .then(() => beforePurge ? beforePurge().then(() => this.purge()) : this.purge())
       .finally(() => { this.pending = undefined; });
     return this.pending;
   }

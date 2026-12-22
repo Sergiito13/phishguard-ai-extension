@@ -7,7 +7,6 @@ import { ScanStatus } from './components/ScanStatus';
 import { ScanButton } from './components/ScanButton';
 import { AnalysisResult } from './components/AnalysisResult';
 import { DeferredView } from './components/DeferredView';
-import { HistoryViews } from './components/HistoryViews';
 import { resolveHistoryView, type PopupView } from '../../lib/history/historyView';
 
 import { useActiveTab } from './hooks/useActiveTab';
@@ -22,6 +21,10 @@ import './HistoryPage.css';
 import './App.css';
 import './AnalysisResult.css';
 import './CompactLayout.css';
+
+const HistoryViews = lazy(() =>
+  import('./components/HistoryViews').then((module) => ({ default: module.HistoryViews })),
+);
 
 const AnalysisDetails = lazy(() =>
   import('./components/AnalysisDetails').then((module) => ({ default: module.AnalysisDetails })),
@@ -141,19 +144,21 @@ function App() {
 
       <main className="popup-content">
         {historyView ? (
-          <HistoryViews
-            view={historyView}
-            context={website.historyContext}
-            preferences={preferenceControls}
-            onResetAnalysis={reset}
-            onBack={() => setPopupView('analysis')}
-            onOpenSettings={() => setPopupView('settings')}
-            onOpenHistory={() => {
-              if (!historyAvailable) return;
-              hasOpenedSettings.current = true;
-              setPopupView('history');
-            }}
-          />
+          <DeferredView onBack={() => setPopupView('analysis')}>
+            <HistoryViews
+              view={historyView}
+              context={website.historyContext}
+              preferences={preferenceControls}
+              onResetAnalysis={reset}
+              onBack={() => setPopupView('analysis')}
+              onOpenSettings={() => setPopupView('settings')}
+              onOpenHistory={() => {
+                if (!historyAvailable) return;
+                hasOpenedSettings.current = true;
+                setPopupView('history');
+              }}
+            />
+          </DeferredView>
         ) : (
           <section className="popup-section">
             {result && website.status === 'ready' ? (

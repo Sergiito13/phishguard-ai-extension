@@ -524,14 +524,19 @@ export default defineBackground(() => {
     const data = parseRuntimeMessage(message);
     if (!data) return;
 
-    if (data.kind === 'cache-clear') {
+    if (data.kind === 'cache-clear' || data.kind === 'data-reset') {
       void handleCacheClearRequest(
         data.context,
         sender,
         browser.runtime.id,
         browser.runtime.getURL('/popup.html'),
         activeRegularTab,
-        () => cacheControl.clear(),
+        () => cacheControl.clear(data.kind === 'data-reset' ? async () => {
+          stopBackgroundAnalysis();
+          coordinator.cancelAll();
+          dismissedOnTab.clear();
+          await history.resetAnalysisData();
+        } : undefined),
       ).then(sendResponse);
       return true;
     }

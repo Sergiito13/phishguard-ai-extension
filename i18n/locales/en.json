@@ -161,6 +161,16 @@
       "memory": "Memory cache cleared. Session storage could not be verified.",
       "error": "Could not confirm the clear. Please try again."
     },
+    "dataReset": {
+      "label": "Reset analysis data",
+      "description": "Delete history and cache, turn off analysis opt-ins and reset retention. Language and browser permissions stay unchanged.",
+      "confirm": "Confirm reset",
+      "clear": "Reset data",
+      "cancel": "Cancel",
+      "session": "Analysis data and preferences reset.",
+      "memory": "Data reset and memory cleared; session storage unverified.",
+      "error": "Reset not confirmed. Some changes may already have occurred."
+    },
     "dataExport": {
       "label": "Export my data",
       "description": "Download saved preferences and analysis history in JSON. The file is not encrypted and contains visited origins. Keep it private.",

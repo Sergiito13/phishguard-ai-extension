@@ -9,6 +9,7 @@ import type { AnalysisPreferencesState } from '../hooks/useAnalysisPreferences';
 import type { AnalysisHistoryState } from '../hooks/useAnalysisHistory';
 import type { HistoryContext } from '../../../lib/history/historyAccess';
 import { CacheClearControl } from './CacheClearControl';
+import type { CacheClearScope } from '../../../lib/analysis/sessionCache';
 import { LocalDataExportControl } from './LocalDataExportControl';
 import '../SettingsPage.css';
 import '../BackgroundAnalysis.css';
@@ -27,6 +28,7 @@ interface SettingsPageProps {
   onViewHistory: () => void;
   context: HistoryContext | undefined;
   onResetAnalysis: () => void;
+  onResetData: (operation: () => Promise<CacheClearScope>) => Promise<CacheClearScope>;
 }
 
 const API_ORIGIN = new URL(API_BASE_URL).origin;
@@ -92,6 +94,7 @@ export function SettingsPage({
   onViewHistory,
   context,
   onResetAnalysis,
+  onResetData,
 }: SettingsPageProps) {
   const { t } = useTranslation();
   const { state, checkConnection } = useApiHealth();
@@ -194,7 +197,7 @@ export function SettingsPage({
                 descriptionId="settings-history-description"
                 checked={history.enabled}
                 busy={history.busy}
-                disabled={history.status !== 'ready' || history.busy}
+                disabled={history.status !== 'ready' || history.busy || preferences.status === 'saving'}
                 onClick={() => void onHistoryChange(!history.enabled)}
               />
             )}
@@ -207,7 +210,7 @@ export function SettingsPage({
                 event.preventDefault();
                 const value = new FormData(event.currentTarget).get('days');
                 const days = value === null ? NaN : Number(value);
-                if (history.status === 'ready' && !history.busy && isHistoryRetentionDays(days)) {
+                if (history.status === 'ready' && !history.busy && preferences.status !== 'saving' && isHistoryRetentionDays(days)) {
                   void onRetentionChange(days);
                 }
               }}
@@ -220,7 +223,7 @@ export function SettingsPage({
                   name="days"
                   defaultValue={history.retentionDays ?? 0}
                   aria-describedby="history-retention-description"
-                  disabled={history.status !== 'ready' || history.busy}
+                  disabled={history.status !== 'ready' || history.busy || preferences.status === 'saving'}
                 >
                   {HISTORY_RETENTION_CHOICES.map((days) => (
                     <option key={days} value={days}>
@@ -228,7 +231,7 @@ export function SettingsPage({
                     </option>
                   ))}
                 </select>
-                <button type="submit" className="settings-page__check-button" disabled={history.status !== 'ready' || history.busy}>
+                <button type="submit" className="settings-page__check-button" disabled={history.status !== 'ready' || history.busy || preferences.status === 'saving'}>
                   {t('settings.history.applyRetention')}
                 </button>
               </div>
@@ -327,7 +330,12 @@ export function SettingsPage({
             <p className="settings-page__muted">{t('settings.privacy.disclaimer')}</p>
           </div>
         </details>
-        <CacheClearControl context={context} onResetAnalysis={onResetAnalysis} />
+        <CacheClearControl
+          context={context}
+          onResetAnalysis={onResetAnalysis}
+          onResetData={onResetData}
+          disabled={history.busy || preferences.status === 'saving' || preferences.status === 'loading'}
+        />
         <LocalDataExportControl
           context={context}
           disabled={history.busy || preferences.status === 'saving'}

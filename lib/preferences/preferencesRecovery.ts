@@ -119,5 +119,24 @@ export function createPreferencesRecovery(
     }
   }
 
-  return { load, change, dispose: () => lifetime.abort() };
+  /** Serialize the explicit reset with local opt-in changes. Never guess on failure. */
+  async function reset<T>(operation: () => Promise<T>): Promise<T> {
+    if (signal.aborted || busy || (state.status !== 'ready' && state.status !== 'error')) {
+      throw new Error('Preferences busy');
+    }
+    busy = true;
+    update({ status: 'saving' });
+    try {
+      const result = await operation();
+      update({ ...initialPreferencesState, status: 'ready' });
+      return result;
+    } catch (error) {
+      update({ status: 'error' });
+      throw error;
+    } finally {
+      busy = false;
+    }
+  }
+
+  return { load, change, reset, dispose: () => lifetime.abort() };
 }
