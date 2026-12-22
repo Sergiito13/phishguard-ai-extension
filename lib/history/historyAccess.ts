@@ -14,8 +14,8 @@ export type HistoryCommand =
   | { type: 'phishguard:history:retention'; days: HistoryRetentionDays };
 export type HistoryRequest = HistoryCommand & { context: HistoryContext };
 
-type HistoryTab = { id?: number; windowId?: number; active?: boolean; incognito?: boolean };
-type HistorySender = { id?: string; url?: string; tab?: unknown };
+export type HistoryTab = { id?: number; windowId?: number; active?: boolean; incognito?: boolean };
+export type HistorySender = { id?: string; url?: string; tab?: unknown };
 
 type HistoryOperations = {
   read: () => Promise<HistorySnapshot>;
@@ -57,6 +57,15 @@ export function matchesHistoryContext(
   return current?.tabId === context.tabId && current.windowId === context.windowId;
 }
 
+export function isPopupSender(
+  sender: HistorySender,
+  extensionId: string,
+  popupUrl: string,
+): boolean {
+  return !!extensionId && sender.id === extensionId &&
+    sender.tab === undefined && sender.url === popupUrl;
+}
+
 /** Guard every history operation at the background boundary, not just in the UI. */
 export async function handleHistoryRequest(
   request: HistoryRequest,
@@ -66,13 +75,7 @@ export async function handleHistoryRequest(
   activeTab: () => Promise<HistoryTab | undefined>,
   operations: HistoryOperations,
 ): Promise<HistoryReply> {
-  if (
-    !extensionId ||
-    sender.id !== extensionId ||
-    sender.tab !== undefined ||
-    sender.url !== popupUrl
-  )
-    return { ok: false };
+  if (!isPopupSender(sender, extensionId, popupUrl)) return { ok: false };
   try {
     if (!matchesHistoryContext(request.context, await activeTab())) return { ok: false };
     switch (request.type) {

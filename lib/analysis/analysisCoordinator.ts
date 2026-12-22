@@ -176,9 +176,14 @@ export class AnalysisCoordinator {
   }
 
   clear(): void {
+    this.cache.clear();
+    this.cancelAll();
+  }
+
+  /** Cancel consumers without changing the cache; explicit deletion owns persistence. */
+  cancelAll(): void {
     const flights = [...this.flights.values()];
     this.flights.clear();
-    this.cache.clear();
     for (const flight of flights) this.abortFlight(flight);
   }
 

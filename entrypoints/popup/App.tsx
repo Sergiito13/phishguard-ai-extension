@@ -32,7 +32,7 @@ type ResultView = 'summary' | 'details';
 function App() {
   const { t } = useTranslation();
   const website = useActiveTab();
-  const { state: analysis, analyze } = useUrlAnalysis(website);
+  const { state: analysis, analyze, reset } = useUrlAnalysis(website);
   const preferenceControls = useAnalysisPreferences();
   const preferences = preferenceControls.state;
 
@@ -145,6 +145,7 @@ function App() {
             view={historyView}
             context={website.historyContext}
             preferences={preferenceControls}
+            onResetAnalysis={reset}
             onBack={() => setPopupView('analysis')}
             onOpenSettings={() => setPopupView('settings')}
             onOpenHistory={() => {

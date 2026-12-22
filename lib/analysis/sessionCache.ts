@@ -1,6 +1,8 @@
 import { StorageDeadline } from '../storage/storageDeadline';
 import { AnalysisCache } from './analysisCache';
 
+export type CacheClearScope = 'session' | 'memory';
+
 export const SESSION_CACHE_KEY = 'phishguard:analysisSessionCache:v1';
 
 /** Minimal storage contract: pass browser.storage.session, never storage.local. */
@@ -113,6 +115,23 @@ export class SessionCache extends AnalysisCache {
   override clear(): void {
     super.clear();
     this.changed();
+  }
+
+  /** User-requested deletion: no success on a failed or still-pending native write.
+   * The regular analysis gate must prevent new mutations throughout this operation.
+   */
+  async clearForPrivacy(): Promise<CacheClearScope> {
+    super.clear();
+    const revision = ++this.revision;
+    // A cold background must never restore the pre-clear snapshot later.
+    this.initialization ??= Promise.resolve();
+    await this.flush();
+    if (revision !== this.revision) throw new Error('Cache changed during clear');
+    if (!this.storage) return 'memory';
+    // Unlike flush(), this attempt exposes storage rejection/timeout/pending.
+    await this.write();
+    if (revision !== this.revision) throw new Error('Cache changed during clear');
+    return 'session';
   }
 
   /** Await queued best-effort attempts; a timed-out native write may still be pending. */

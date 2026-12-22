@@ -79,5 +79,11 @@ export function useUrlAnalysis(website: ActiveTabState) {
     [context],
   );
 
-  return { state, analyze };
+  const reset = useCallback(() => {
+    pending.current?.controller.abort();
+    pending.current = null;
+    setSnapshot({ context: undefined, state: idle });
+  }, []);
+
+  return { state, analyze, reset };
 }

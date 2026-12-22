@@ -1,12 +1,13 @@
 import { normalizeOrigin } from './normalizeOrigin';
 import { isWarningId, type WarningIdentity } from './warningDismissal';
-import { parseHistoryContext, type HistoryRequest } from '../history/historyAccess';
+import { parseHistoryContext, type HistoryContext, type HistoryRequest } from '../history/historyAccess';
 import { isHistoryRetentionDays } from '../history/historyRetention';
 
 export type { HistoryRequest } from '../history/historyAccess';
 
 export type RuntimeMessage =
   | { kind: 'history'; request: HistoryRequest | undefined }
+  | { kind: 'cache-clear'; context: HistoryContext | undefined }
   | ({ kind: 'warning-dismiss' } & WarningIdentity);
 
 /** Validate untrusted message data before dispatching to any handler. */
@@ -15,6 +16,10 @@ export function parseRuntimeMessage(value: unknown): RuntimeMessage | undefined 
   const data = value as Record<string, unknown>;
   const type = data.type;
   if (typeof type !== 'string') return;
+
+  if (type === 'phishguard:cache:clear') {
+    return { kind: 'cache-clear', context: parseHistoryContext(data.context) };
+  }
 
   if (type.startsWith('phishguard:history:')) {
     const context = parseHistoryContext(data.context);

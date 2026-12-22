@@ -4,6 +4,7 @@ import { createAnalysisClient } from '../lib/api/analysis';
 import { toAnalysisErrorReply } from '../lib/api/errorClassification';
 import { logAnalysisFailure, logDiagnostic } from '../lib/diagnostics/privacyLogger';
 import { AnalysisCoordinator, analyzePrivateOrigin } from '../lib/analysis/analysisCoordinator';
+import { RegularCacheControl, handleCacheClearRequest } from '../lib/analysis/cacheControl';
 import { AnalysisLifecycle } from '../lib/analysis/analysisLifecycle';
 import { SessionCache } from '../lib/analysis/sessionCache';
 import {
@@ -78,6 +79,11 @@ export default defineBackground(() => {
   const notifiedOrigins = new Map<string, number>();
   const notifyingOrigins = new Set<string>();
   const lifecycle = new AnalysisLifecycle();
+  const cacheControl = new RegularCacheControl(() => {
+    lifecycle.cancelAll();
+    coordinator.cancelAll();
+    return cache.clearForPrivacy();
+  });
   const badgeTabIds = new Set<number>();
   const activeWarnings = new WarningRegistry();
   const dismissedOnTab = new Map<number, string>();
@@ -299,7 +305,8 @@ export default defineBackground(() => {
   }
 
   // Never analyze pages unless background analysis was explicitly enabled.
-  async function analyzeActiveOrigin(rawUrl: string, tabId: number) {
+  async function analyzeActiveOrigin(rawUrl: string, tabId: number, ticket: number | undefined) {
+    if (!cacheControl.isCurrent(ticket)) return;
     const normalized = normalizeOrigin(rawUrl);
     if (!normalized.ok) {
       lifecycle.cancel(tabId);
@@ -311,7 +318,7 @@ export default defineBackground(() => {
     if (!context) return;
     try {
       const permitted = await prepareAutomaticAnalysis(
-        () => lifecycle.isCurrent(context),
+        () => lifecycle.isCurrent(context) && cacheControl.isCurrent(ticket),
         async () => {
           const [stored, hasTabsPermission] = await Promise.all([
             browser.storage.local.get(BACKGROUND_ANALYSIS_ENABLED_KEY),
@@ -326,7 +333,7 @@ export default defineBackground(() => {
         },
         prepareCache,
       );
-      if (!permitted || !lifecycle.isCurrent(context)) return;
+      if (!permitted || !lifecycle.isCurrent(context) || !cacheControl.isCurrent(ticket)) return;
       const { result } = await coordinator.analyze(origin, { signal: context.signal });
       await cache.flush();
       const latest = await browser.storage.local.get(BACKGROUND_ANALYSIS_ENABLED_KEY);
@@ -369,6 +376,7 @@ export default defineBackground(() => {
   }
 
   async function analyzePopup(message: unknown, signal: AbortSignal): Promise<AnalysisReply> {
+    const ticket = cacheControl.capture();
     const request = parseBoundAnalysisMessage(message);
     if (!request) return { ok: false, translationKey: 'errors.invalidUrl' };
     const controller = new AbortController();
@@ -415,14 +423,19 @@ export default defineBackground(() => {
         if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
         return { ok: true, result, source };
       }
+      if (!cacheControl.isCurrent(ticket)) return { ok: false, translationKey: 'errors.unexpected' };
       await prepareCache();
-      if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
+      if (!(await current()) || !cacheControl.isCurrent(ticket)) {
+        return { ok: false, translationKey: 'errors.unexpected' };
+      }
       const { result, source } = await coordinator.analyze(request.origin, {
         forceRefresh: request.forceRefresh,
         signal: controller.signal,
       });
       await cache.flush();
-      if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
+      if (!(await current()) || !cacheControl.isCurrent(ticket)) {
+        return { ok: false, translationKey: 'errors.unexpected' };
+      }
       return { ok: true, result, source };
     } catch (error) {
       return toAnalysisErrorReply(error);
@@ -452,18 +465,20 @@ export default defineBackground(() => {
       }
       void hideWarning(tabId);
       void setTabBadge(tabId, false);
-      if (tab.active && tab.status !== 'loading') void analyzeActiveOrigin(changeInfo.url, tabId);
+      if (tab.active && tab.status !== 'loading') void analyzeActiveOrigin(changeInfo.url, tabId, cacheControl.capture());
     } else if (changeInfo.status === 'loading') {
       // Reloads can replace a document without changing its URL.
       lifecycle.cancel(tabId);
       void hideWarning(tabId);
       void setTabBadge(tabId, false);
     } else if (changeInfo.status === 'complete' && tab.active && tab.url) {
-      void analyzeActiveOrigin(tab.url, tabId);
+      void analyzeActiveOrigin(tab.url, tabId, cacheControl.capture());
     }
   });
 
   browser.tabs.onActivated.addListener(({ tabId }) => {
+    const ticket = cacheControl.capture();
+    if (ticket === undefined) return;
     void (async () => {
       try {
         const tab = await browser.tabs.get(tabId);
@@ -473,7 +488,7 @@ export default defineBackground(() => {
           browser.permissions.contains({ permissions: ['tabs'] }),
         ]);
         if (stored[BACKGROUND_ANALYSIS_ENABLED_KEY] !== true || !permitted) return;
-        await analyzeActiveOrigin(tab.url, tabId);
+        await analyzeActiveOrigin(tab.url, tabId, ticket);
       } catch {
         logDiagnostic('background.tab-inspection-failed');
       }
@@ -499,9 +514,27 @@ export default defineBackground(() => {
     serveAnalysisPort(port, analyzePopup);
   });
 
+  async function activeRegularTab() {
+    if (browser.extension.inIncognitoContext) return undefined;
+    const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
+    return tab;
+  }
+
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     const data = parseRuntimeMessage(message);
     if (!data) return;
+
+    if (data.kind === 'cache-clear') {
+      void handleCacheClearRequest(
+        data.context,
+        sender,
+        browser.runtime.id,
+        browser.runtime.getURL('/popup.html'),
+        activeRegularTab,
+        () => cacheControl.clear(),
+      ).then(sendResponse);
+      return true;
+    }
 
     // Authorize both reads and mutations against the current regular tab.
     if (data.kind === 'history') {
@@ -514,11 +547,7 @@ export default defineBackground(() => {
         sender,
         browser.runtime.id,
         browser.runtime.getURL('/popup.html'),
-        async () => {
-          if (browser.extension.inIncognitoContext) return undefined;
-          const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
-          return tab;
-        },
+        activeRegularTab,
         {
           read: () => history.readSnapshot(),
           setEnabled: (enabled) => history.setEnabled(enabled),
@@ -555,6 +584,8 @@ export default defineBackground(() => {
       if (effects.clearNotifications) notifiedOrigins.clear();
     }
     if (!effects.inspectActiveTab) return;
+    const ticket = cacheControl.capture();
+    if (ticket === undefined) return;
 
     // One inspection for the whole storage event, even when multiple opt-ins changed.
     void browser.tabs
@@ -562,7 +593,7 @@ export default defineBackground(() => {
       .then((tabs) => {
         const tab = tabs[0];
         if (tab?.id !== undefined && tab.url && privacy(tab) === false) {
-          void analyzeActiveOrigin(tab.url, tab.id);
+          void analyzeActiveOrigin(tab.url, tab.id, ticket);
         }
       })
       .catch(() => logDiagnostic('background.tab-read-failed'));

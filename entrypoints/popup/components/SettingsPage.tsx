@@ -7,6 +7,8 @@ import { HISTORY_RETENTION_CHOICES, isHistoryRetentionDays, type HistoryRetentio
 import { useApiHealth } from '../hooks/useApiHealth';
 import type { AnalysisPreferencesState } from '../hooks/useAnalysisPreferences';
 import type { AnalysisHistoryState } from '../hooks/useAnalysisHistory';
+import type { HistoryContext } from '../../../lib/history/historyAccess';
+import { CacheClearControl } from './CacheClearControl';
 import '../SettingsPage.css';
 import '../BackgroundAnalysis.css';
 
@@ -22,6 +24,8 @@ interface SettingsPageProps {
   onHistoryChange: (enabled: boolean) => Promise<void>;
   onRetentionChange: (days: HistoryRetentionDays) => Promise<void>;
   onViewHistory: () => void;
+  context: HistoryContext | undefined;
+  onResetAnalysis: () => void;
 }
 
 const API_ORIGIN = new URL(API_BASE_URL).origin;
@@ -85,6 +89,8 @@ export function SettingsPage({
   onHistoryChange,
   onRetentionChange,
   onViewHistory,
+  context,
+  onResetAnalysis,
 }: SettingsPageProps) {
   const { t } = useTranslation();
   const { state, checkConnection } = useApiHealth();
@@ -320,6 +326,7 @@ export function SettingsPage({
             <p className="settings-page__muted">{t('settings.privacy.disclaimer')}</p>
           </div>
         </details>
+        <CacheClearControl context={context} onResetAnalysis={onResetAnalysis} />
       </section>
 
       <section className="settings-page__section" aria-labelledby="settings-about-title">

@@ -151,6 +151,16 @@
       "checkingButton": "Checking…",
       "healthNote": "Shows the last FastAPI service check, not ML model availability."
     },
+    "cache": {
+      "label": "Analysis cache",
+      "description": "Clear temporary results and cancel regular analyses in progress. This does not delete history or change preferences.",
+      "unavailable": "Available only from a regular window.",
+      "clear": "Clear cache",
+      "pending": "Clearing…",
+      "session": "Memory and session cache cleared.",
+      "memory": "Memory cache cleared. Session storage could not be verified.",
+      "error": "Could not confirm the clear. Please try again."
+    },
     "privacy": {
       "title": "Privacy and security",
       "manualTitle": "You control the analysis",

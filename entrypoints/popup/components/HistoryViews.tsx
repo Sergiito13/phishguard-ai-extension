@@ -19,6 +19,7 @@ interface HistoryViewsProps {
   onBack: () => void;
   onOpenSettings: () => void;
   onOpenHistory: () => void;
+  onResetAnalysis: () => void;
 }
 
 /** Mounted only on demand; both secondary views share the same history session. */
@@ -29,6 +30,7 @@ export function HistoryViews({
   onBack,
   onOpenSettings,
   onOpenHistory,
+  onResetAnalysis,
 }: HistoryViewsProps) {
   const { state: history, setEnabled, removeEntry, clearHistory, setRetentionDays } = useAnalysisHistory(context);
 
@@ -46,6 +48,8 @@ export function HistoryViews({
         onHistoryChange={setEnabled}
         onRetentionChange={setRetentionDays}
         onViewHistory={onOpenHistory}
+        context={context}
+        onResetAnalysis={onResetAnalysis}
       />
     </DeferredView>
   ) : (

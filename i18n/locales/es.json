@@ -151,6 +151,16 @@
       "checkingButton": "Comprobando…",
       "healthNote": "Muestra la última comprobación del servicio FastAPI, no la disponibilidad del modelo ML."
     },
+    "cache": {
+      "label": "Caché de análisis",
+      "description": "Borra los resultados temporales y cancela los análisis regulares en curso. No elimina el historial ni cambia las preferencias.",
+      "unavailable": "Disponible únicamente desde una ventana normal.",
+      "clear": "Borrar caché",
+      "pending": "Borrando…",
+      "session": "Caché de memoria y de sesión borrada.",
+      "memory": "Caché de memoria borrada. El almacenamiento de sesión no se ha podido comprobar.",
+      "error": "No se pudo confirmar el borrado. Inténtalo de nuevo."
+    },
     "privacy": {
       "title": "Privacidad y seguridad",
       "manualTitle": "Control de tus análisis",
