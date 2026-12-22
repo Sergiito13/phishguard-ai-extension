@@ -161,6 +161,15 @@
       "memory": "Memory cache cleared. Session storage could not be verified.",
       "error": "Could not confirm the clear. Please try again."
     },
+    "dataExport": {
+      "label": "Export my data",
+      "description": "Download saved preferences and analysis history in JSON. The file is not encrypted and contains visited origins. Keep it private.",
+      "unavailable": "Available only from a regular window.",
+      "download": "Export JSON",
+      "pending": "Preparing…",
+      "requested": "Download requested. Check your browser downloads.",
+      "error": "Export could not be prepared. Please try again."
+    },
     "privacy": {
       "title": "Privacy and security",
       "manualTitle": "You control the analysis",

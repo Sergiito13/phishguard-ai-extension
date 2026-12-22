@@ -161,6 +161,15 @@
       "memory": "Caché de memoria borrada. El almacenamiento de sesión no se ha podido comprobar.",
       "error": "No se pudo confirmar el borrado. Inténtalo de nuevo."
     },
+    "dataExport": {
+      "label": "Exportar mis datos",
+      "description": "Descarga las preferencias guardadas y el historial de análisis en JSON. El archivo no está cifrado y contiene orígenes visitados. Guárdalo de forma privada.",
+      "unavailable": "Disponible únicamente desde una ventana normal.",
+      "download": "Exportar JSON",
+      "pending": "Preparando…",
+      "requested": "Descarga solicitada. Comprueba las descargas del navegador.",
+      "error": "No se pudo preparar la exportación. Inténtalo de nuevo."
+    },
     "privacy": {
       "title": "Privacidad y seguridad",
       "manualTitle": "Control de tus análisis",

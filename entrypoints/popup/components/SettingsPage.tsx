@@ -9,6 +9,7 @@ import type { AnalysisPreferencesState } from '../hooks/useAnalysisPreferences';
 import type { AnalysisHistoryState } from '../hooks/useAnalysisHistory';
 import type { HistoryContext } from '../../../lib/history/historyAccess';
 import { CacheClearControl } from './CacheClearControl';
+import { LocalDataExportControl } from './LocalDataExportControl';
 import '../SettingsPage.css';
 import '../BackgroundAnalysis.css';
 
@@ -327,6 +328,10 @@ export function SettingsPage({
           </div>
         </details>
         <CacheClearControl context={context} onResetAnalysis={onResetAnalysis} />
+        <LocalDataExportControl
+          context={context}
+          disabled={history.busy || preferences.status === 'saving'}
+        />
       </section>
 
       <section className="settings-page__section" aria-labelledby="settings-about-title">
