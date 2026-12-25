@@ -94,8 +94,7 @@ function warningIcon(size: number) {
 }
 
 /**
- * The web background's rising curves, adapted to a compact warning ribbon.
- * Coral is reserved for the phishing verdict; teal identifies PhishGuard.
+ * The web background's rising curves, kept in the detail card.
  */
 function waveShape(paths: readonly [string, string, string?][], viewBox: string): SVGElement {
   const ns = 'http://www.w3.org/2000/svg';
@@ -117,46 +116,63 @@ function waveShape(paths: readonly [string, string, string?][], viewBox: string)
   return svg;
 }
 
-/** Translucent wave highlight over the bottom of the link; never covers its text. */
-export function linkWave(): SVGElement {
-  const wave = waveShape(
-    [
-      ['M0 9 C23 4 41 13 62 8 S88 3 100 3 L100 14 H0Z', '#f17c842c'],
-      ['M0 10 C24 6 41 15 62 10 S88 5 100 5', 'none', '#f17c84'],
-    ],
-    '0 0 100 14',
-  );
-  wave.style.cssText += 'inset:auto 0 -2px;height:9px;';
-  return wave;
-}
-
+/**
+ * Compact protection seal: the mark is drawn over the page, without adding
+ * elements to the original link or changing its layout.
+ */
 export function linkBadge(language: string): HTMLSpanElement {
   const badge = document.createElement('span');
-  badge.style.cssText =
-    'position:absolute;isolation:isolate;display:inline-flex;align-items:center;gap:8px;padding:5px 11px 6px 23px;font:650 12px/1 "Geist Sans",system-ui,sans-serif;white-space:nowrap;pointer-events:none;';
-  // A continuous, softly curved ribbon rather than the previous hard-edged label.
-  const wave = waveShape(
-    [
-      [
-        'M0 31 C17 31 16 2 39 2 H233 C243 2 249 9 249 17 C249 26 243 33 233 33 H0Z',
-        '#071c1c',
-        '#214d49',
-      ],
-      [
-        'M5 30 C20 26 20 3 41 3 H233 C241 3 246 7 248 12 C207 7 184 19 153 17 C115 14 95 11 67 19 C44 26 27 30 5 30Z',
-        '#125451',
-      ],
-      ['M2 32 C32 32 52 28 75 23 C109 16 127 25 153 23 C185 21 203 13 245 13', 'none', '#53dace44'],
-    ],
-    '0 0 249 35',
-  );
-  wave.style.cssText += 'z-index:-1;filter:drop-shadow(0 2px 3px #071c1c26);';
-  const verdict = document.createElement('span');
-  verdict.style.cssText =
-    'background:#ff6d7924;color:#ffabb0;border-radius:99px;padding:5px 9px;font-weight:650;';
-  verdict.textContent = strings(language).link.badge;
-  badge.append(linkBrand(100), verdict, wave);
+  badge.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
+  badge.setAttribute('data-phishguard-seal', '');
+  const icon = document.createElement('span');
+  icon.style.cssText =
+    'position:absolute;display:grid;place-items:center;box-sizing:border-box;width:32px;height:32px;border-radius:11px;background:linear-gradient(145deg,#134b45,#071c1c);border:1px solid #87e9d044;box-shadow:0 3px 8px #082a2626;';
+  const symbol = linkBrand(24);
+  // Crop the official wordmark to its original symbol, preserving its gradient.
+  symbol.setAttribute('viewBox', '0 0 53 53');
+  const alert = document.createElement('span');
+  alert.textContent = '!';
+  alert.setAttribute('aria-hidden', 'true');
+  alert.style.cssText =
+    'position:absolute;right:-4px;bottom:-3px;box-sizing:border-box;display:grid;place-items:center;width:16px;height:16px;background:#e77984;color:#fff;border:2px solid #f7faf9;border-radius:50%;font:800 10px/1 system-ui;';
+  icon.append(symbol, alert);
+  const caption = document.createElement('span');
+  caption.style.cssText =
+    'position:absolute;display:inline-flex;align-items:center;gap:4px;padding:1px 3px;border-radius:3px;background:#f7faf9e8;color:#a03946;font:650 11px/1.3 "Geist Sans",system-ui,sans-serif;white-space:nowrap;box-sizing:border-box;max-width:calc(100vw - 8px);';
+  const brand = document.createElement('span');
+  brand.textContent = '· PhishGuard AI';
+  brand.style.cssText = 'font-weight:500;color:#56706b;';
+  caption.append(document.createTextNode(strings(language).link.badge), brand);
+  badge.append(icon, caption);
   return badge;
+}
+
+export function positionLinkBadge(
+  badge: HTMLElement,
+  rect: DOMRect,
+  viewportWidth: number,
+  viewportHeight: number,
+) {
+  const icon = badge.firstElementChild as HTMLElement;
+  const caption = badge.lastElementChild as HTMLElement;
+  const width = icon.offsetWidth;
+  const height = icon.offsetHeight;
+  const onLeft = rect.left >= width + 8;
+  const x = onLeft ? -width - 7 : rect.width + 7;
+  icon.style.left =
+    Math.max(4 - rect.left, Math.min(x, viewportWidth - rect.left - width - 4)) + 'px';
+  icon.style.top =
+    Math.max(
+      4 - rect.top,
+      Math.min((rect.height - height) / 2 + 5, viewportHeight - rect.top - height - 4),
+    ) + 'px';
+  caption.style.left =
+    Math.max(4 - rect.left, Math.min(0, viewportWidth - rect.left - caption.offsetWidth - 4)) +
+    'px';
+  caption.style.top =
+    (rect.bottom + caption.offsetHeight + 4 <= viewportHeight
+      ? rect.height + 5
+      : -caption.offsetHeight - 3) + 'px';
 }
 
 /** The popup's result banner, site and score adapted to the inline card. */

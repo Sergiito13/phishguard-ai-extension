@@ -248,6 +248,11 @@ try {
   );
   await until(async () => calls.length === 2 && text(await tree(), 'Posible phishing'));
   assert.ok(text(await tree(), 'PhishGuard AI'), 'Branded warning visible');
+  assert.equal(
+    [...nodes(await tree())].filter((n) => n.attributes?.includes('data-phishguard-seal')).length,
+    1,
+    'Only the flagged link has the selected protection seal',
+  );
   assert.deepEqual(new Set(calls), new Set([risk + '/', safe + '/']));
   assert.equal(
     await evalJs(

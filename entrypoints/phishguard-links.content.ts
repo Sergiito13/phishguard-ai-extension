@@ -4,7 +4,7 @@ import {
   destinationFor,
   linkResultCard,
   linkBadge,
-  linkWave,
+  positionLinkBadge,
   showLinkWarning,
   type LinkVerdict,
 } from '../lib/links/linkWarning';
@@ -92,8 +92,9 @@ export default defineContentScript({
         let mark = marks.get(anchor);
         if (!mark) {
           mark = document.createElement('div');
-          mark.style.cssText = 'position:absolute;box-sizing:border-box;pointer-events:none;';
-          mark.append(linkBadge(language), linkWave());
+          mark.style.cssText =
+            'position:absolute;box-sizing:border-box;pointer-events:none;border-bottom:2px dashed #e77984;';
+          mark.append(linkBadge(language));
           ensureOverlay().append(mark);
           marks.set(anchor, mark);
         }
@@ -115,18 +116,7 @@ export default defineContentScript({
         mark.style.height = `${r.height + 4}px`;
         mark.hidden = r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth;
         const badge = mark.firstElementChild as HTMLElement | null;
-        if (!mark.hidden && badge) {
-          const width = badge.offsetWidth;
-          const height = badge.offsetHeight;
-          const beside = r.right + width + 4 <= innerWidth;
-          const left = beside
-            ? r.width + 2
-            : Math.max(4 - r.left, Math.min(0, innerWidth - r.left - width - 6));
-          badge.style.left = left + 'px';
-          badge.style.top =
-            (beside ? r.height + 5 - height : r.top > height + 6 ? -height - 5 : r.height + 8) +
-            'px';
-        }
+        if (!mark.hidden && badge) positionLinkBadge(badge, r, innerWidth, innerHeight);
       }
     }
     function schedulePosition() {
@@ -212,7 +202,7 @@ export default defineContentScript({
       const height = tooltip.offsetHeight;
       tooltip.style.left = Math.max(4, Math.min(r.left, innerWidth - width - 4)) + 'px';
       tooltip.style.top =
-        Math.max(4, r.bottom + height + 10 < innerHeight ? r.bottom + 10 : r.top - height - 8) +
+        Math.max(4, r.bottom + height + 27 < innerHeight ? r.bottom + 27 : r.top - height - 8) +
         'px';
     }
     function intercept(event: MouseEvent) {
