@@ -248,7 +248,7 @@
     "disclaimer": "This score is not a phishing probability."
   },
   "linkScan": {
-    "badge": "Risk",
+    "badge": "Potential phishing",
     "reason": "The model flagged this origin as possible phishing (score {{score}}, threshold {{threshold}}).",
     "cancel": "Go back",
     "continue": "Continue to website",

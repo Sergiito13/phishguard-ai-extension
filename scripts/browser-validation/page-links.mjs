@@ -246,7 +246,8 @@ try {
     bg,
     `chrome.storage.local.set({'phishguard:pageLinkScanEnabled':true,'phishguard:interfaceLanguage':'es'})`,
   );
-  await until(async () => calls.length === 2 && text(await tree(), 'Riesgo'));
+  await until(async () => calls.length === 2 && text(await tree(), 'Posible phishing'));
+  assert.ok(text(await tree(), 'PhishGuard AI'), 'Branded warning visible');
   assert.deepEqual(new Set(calls), new Set([risk + '/', safe + '/']));
   assert.equal(
     await evalJs(
@@ -303,7 +304,7 @@ try {
   await page('Page.navigate', { url: mail });
   await delay(800);
   assert.equal(calls.length, 2, 'Excluded page sent no requests');
-  assert.equal(text(await tree(), 'Riesgo'), false);
+  assert.equal(text(await tree(), 'Posible phishing'), false);
   await evalJs(bg, `chrome.storage.local.set({'phishguard:pageLinkScanExclusions':[]})`);
   await page('Page.navigate', { url: mail + '/empty' });
   await delay(800);
@@ -311,7 +312,11 @@ try {
   await page('Page.navigate', { url: mail + '/failure' });
   await until(() => calls.includes(failureOrigin + '/'));
   await delay(300);
-  assert.equal(text(await tree(), 'Riesgo'), false, 'Unavailable API did not invent a verdict');
+  assert.equal(
+    text(await tree(), 'Posible phishing'),
+    false,
+    'Unavailable API did not invent a verdict',
+  );
   await evalJs(bg, `chrome.storage.local.set({'phishguard:pageLinkScanEnabled':false})`);
   writeFileSync(
     join(output, 'result.json'),

@@ -95,3 +95,7 @@ for this new feature, the aggregate ceilings are 670,000 total and 455,000 JS
 bytes; the runtime-only link script must be at most 17,000 bytes and background
 at most 52,000 bytes. The original popup, font and workload/cancellation limits
 remain unchanged. No new dependency or required website host permission was added.
+The branded link alert adds the existing logo, a bilingual explicit phishing label
+and contextual tooltip. The Chromium build is 662,790 total / 454,435 JS bytes;
+only the runtime link-script cap increases from 17,000 to 18,500 bytes
+(measured 17,894). All aggregate and startup budgets remain unchanged.

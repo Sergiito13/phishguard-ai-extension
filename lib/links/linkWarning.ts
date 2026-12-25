@@ -47,6 +47,39 @@ export function confirmDestination(
   return true;
 }
 
+/** Existing PhishGuard brand mark, rendered without loading a website asset. */
+export function linkBrand(size = 18): HTMLSpanElement {
+  const brand = document.createElement('span');
+  brand.style.cssText =
+    'display:inline-flex;align-items:center;gap:5px;color:#87e9d0;font-weight:700;white-space:nowrap;letter-spacing:-.02em;';
+  const ns = 'http://www.w3.org/2000/svg';
+  const logo = document.createElementNS(ns, 'svg');
+  logo.setAttribute('viewBox', '0 0 80 80');
+  logo.setAttribute('aria-hidden', 'true');
+  logo.style.cssText = 'flex:none;width:' + size + 'px;height:' + size + 'px;fill:currentColor;';
+  for (const d of [
+    'M 10.8 43.2 L 41.2 12.8 Q 43.6 10.4 47.1 10.4 H 71.0 Q 75.2 10.4 72.4 15.0 L 55.8 31.6 H 47.4 L 30.8 48.2 H 15.0 Q 9.6 48.2 10.8 43.2 Z',
+    'M 11.7 64.8 L 27.5 49.0 H 35.9 L 52.4 32.5 H 68.2 Q 74.2 32.5 72.5 37.8 L 42.9 67.4 Q 40.4 70.2 36.9 70.2 H 16.1 Q 9.1 70.2 11.7 64.8 Z',
+  ]) {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    logo.append(path);
+  }
+  brand.append(logo, document.createTextNode('PhishGuard AI'));
+  return brand;
+}
+
+export function linkBadge(language: string): HTMLSpanElement {
+  const badge = document.createElement('span');
+  badge.style.cssText =
+    'position:absolute;display:inline-flex;align-items:center;gap:7px;background:#0a2423;color:#f17c84;border:1px solid #f17c84;border-radius:6px;padding:3px 7px;box-shadow:0 3px 10px #0003;font:700 11px/1.3 "Geist Sans",Inter,system-ui,sans-serif;white-space:nowrap;pointer-events:none;';
+  const verdict = document.createElement('span');
+  verdict.style.cssText = 'border-left:1px solid #f17c8460;padding-left:7px;';
+  verdict.textContent = strings(language).link.badge;
+  badge.append(linkBrand(14), verdict);
+  return badge;
+}
+
 export function showLinkWarning(
   root: ShadowRoot,
   anchor: HTMLAnchorElement,
@@ -71,9 +104,9 @@ export function showLinkWarning(
   const title = document.createElement('h2');
   title.textContent = alert.title;
   title.style.cssText = 'font-size:20px;margin:6px 0;color:#f3fbf9';
-  const brand = document.createElement('strong');
-  brand.textContent = 'PhishGuard AI';
-  brand.style.color = '#87e9d0';
+  const brand = linkBrand(26);
+  brand.style.cssText +=
+    'font-size:16px;padding-bottom:10px;border-bottom:1px solid #87e9d020;display:flex;';
   const domain = document.createElement('p');
   domain.textContent = verdict.origin;
   domain.style.cssText = 'color:#f17c84;overflow-wrap:anywhere;font-weight:700;';

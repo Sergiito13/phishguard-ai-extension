@@ -3,6 +3,8 @@ import {
   eventAnchor,
   destinationFor,
   linkReason,
+  linkBrand,
+  linkBadge,
   strings,
   showLinkWarning,
   type LinkVerdict,
@@ -92,12 +94,8 @@ export default defineContentScript({
         if (!mark) {
           mark = document.createElement('div');
           mark.style.cssText =
-            'position:absolute;box-sizing:border-box;pointer-events:none;border:1px solid #d74b60;border-radius:4px;box-shadow:0 0 0 2px #d74b6020;';
-          const badge = document.createElement('span');
-          badge.textContent = '! ' + strings(language).link.badge;
-          badge.style.cssText =
-            'position:absolute;top:-15px;right:-2px;background:#a7253b;color:white;padding:2px 5px;border-radius:4px;font:600 10px system-ui;white-space:nowrap;';
-          mark.append(badge);
+            'position:absolute;box-sizing:border-box;pointer-events:none;border:1px solid #f17c84;border-radius:5px;background:#f17c8412;box-shadow:0 0 0 2px #f17c8430;';
+          mark.append(linkBadge(language));
           ensureOverlay().append(mark);
           marks.set(anchor, mark);
         }
@@ -118,6 +116,22 @@ export default defineContentScript({
         mark.style.width = `${r.width + 4}px`;
         mark.style.height = `${r.height + 4}px`;
         mark.hidden = r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth;
+        const badge = mark.firstElementChild as HTMLElement | null;
+        if (!mark.hidden && badge) {
+          const width = badge.offsetWidth;
+          const height = badge.offsetHeight;
+          const beside = r.right + width + 10 <= innerWidth;
+          const left = beside
+            ? r.width + 10
+            : Math.max(4 - r.left, Math.min(0, innerWidth - r.left - width - 6));
+          badge.style.left = left + 'px';
+          badge.style.top =
+            (beside
+              ? (r.height + 4 - height) / 2
+              : r.top > height + 6
+                ? -height - 5
+                : r.height + 8) + 'px';
+        }
       }
     }
     function schedulePosition() {
@@ -195,12 +209,27 @@ export default defineContentScript({
       tooltip = document.createElement('div');
       tooltip.setAttribute('role', 'tooltip');
       tooltip.style.cssText =
-        'position:absolute;max-width:290px;padding:9px 12px;border-radius:7px;background:#0a2423;color:#f3fbf9;font:12px/1.45 system-ui;box-shadow:0 6px 18px #0004;border:1px solid #f17c84;pointer-events:none;';
-      tooltip.textContent = linkReason(marked.verdict, language);
+        'position:absolute;width:min(310px,calc(100vw - 16px));box-sizing:border-box;padding:13px;border-radius:12px;background:#0a2423;color:#f3fbf9;font:12px/1.45 "Geist Sans",Inter,system-ui,sans-serif;box-shadow:0 8px 26px #0005;border:1px solid #f17c84;border-top:3px solid #f17c84;pointer-events:none;';
+      const brand = linkBrand(22);
+      brand.style.cssText += 'font-size:13px;';
+      const heading = document.createElement('strong');
+      heading.textContent = strings(language).alert.title;
+      heading.style.cssText = 'display:block;color:#f17c84;font-size:14px;margin:9px 0 4px;';
+      const reason = document.createElement('div');
+      reason.textContent = linkReason(marked.verdict, language);
+      reason.style.color = '#b6cbc6';
+      const note = document.createElement('div');
+      note.textContent = strings(language).alert.disclaimer;
+      note.style.cssText = 'color:#9cb7b0;font-size:10px;margin-top:8px;';
+      tooltip.append(brand, heading, reason, note);
       const r = marked.anchor.getBoundingClientRect();
-      tooltip.style.left = `${Math.max(4, Math.min(r.left, innerWidth - 310))}px`;
-      tooltip.style.top = `${Math.min(r.bottom + 5, Math.max(4, innerHeight - 100))}px`;
       ensureOverlay().append(tooltip);
+      const width = tooltip.offsetWidth;
+      const height = tooltip.offsetHeight;
+      tooltip.style.left = Math.max(4, Math.min(r.left, innerWidth - width - 4)) + 'px';
+      tooltip.style.top =
+        Math.max(4, r.bottom + height + 10 < innerHeight ? r.bottom + 10 : r.top - height - 8) +
+        'px';
     }
     function intercept(event: MouseEvent) {
       if (
