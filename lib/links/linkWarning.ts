@@ -121,41 +121,41 @@ function waveShape(paths: readonly [string, string, string?][], viewBox: string)
 export function linkWave(): SVGElement {
   const wave = waveShape(
     [
-      ['M0 15 C22 15 31 12 45 13 C65 15 78 7 100 5 L100 20 H0Z', '#f17c8450'],
-      ['M0 17 C26 17 33 12 48 14 S81 10 100 6', 'none', '#f17c84'],
-      ['M0 19 C24 19 39 15 52 16 S82 14 100 10', 'none', '#53dace'],
+      ['M0 9 C23 4 41 13 62 8 S88 3 100 3 L100 14 H0Z', '#f17c842c'],
+      ['M0 10 C24 6 41 15 62 10 S88 5 100 5', 'none', '#f17c84'],
     ],
-    '0 0 100 20',
+    '0 0 100 14',
   );
-  wave.style.cssText += 'inset:auto 0 -3px;height:12px;';
+  wave.style.cssText += 'inset:auto 0 -2px;height:9px;';
   return wave;
 }
 
 export function linkBadge(language: string): HTMLSpanElement {
   const badge = document.createElement('span');
   badge.style.cssText =
-    'position:absolute;isolation:isolate;display:inline-flex;align-items:center;gap:7px;padding:4px 11px 5px 16px;font:650 12px/1 "Geist Sans",system-ui,sans-serif;white-space:nowrap;pointer-events:none;';
-  // Sweep up from the left to form the silhouette itself, echoing BackgroundArt.tsx.
+    'position:absolute;isolation:isolate;display:inline-flex;align-items:center;gap:8px;padding:5px 11px 6px 23px;font:650 12px/1 "Geist Sans",system-ui,sans-serif;white-space:nowrap;pointer-events:none;';
+  // A continuous, softly curved ribbon rather than the previous hard-edged label.
   const wave = waveShape(
     [
-      ['M0 27 C13 26 15 4 38 3 H233 Q249 3 249 15 Q249 30 233 30 H0Z', '#071c1c'],
       [
-        'M249 4 C205 7 193 16 164 17 C135 18 123 11 101 17 C78 24 48 25 0 27 C13 26 15 4 38 3 H233 Q249 3 249 4Z',
-        '#12605c',
+        'M0 31 C17 31 16 2 39 2 H233 C243 2 249 9 249 17 C249 26 243 33 233 33 H0Z',
+        '#071c1c',
+        '#214d49',
       ],
-      ['M0 28 C43 28 67 26 100 25 C128 24 145 28 166 25 C197 24 213 22 245 21', 'none', '#53dace'],
       [
-        'M0 30 C57 29 85 24 115 25 C163 27 188 23 211 21 Q233 17 249 13 L249 15 Q249 30 233 30Z',
-        '#f17c8455',
+        'M5 30 C20 26 20 3 41 3 H233 C241 3 246 7 248 12 C207 7 184 19 153 17 C115 14 95 11 67 19 C44 26 27 30 5 30Z',
+        '#125451',
       ],
+      ['M2 32 C32 32 52 28 75 23 C109 16 127 25 153 23 C185 21 203 13 245 13', 'none', '#53dace44'],
     ],
-    '0 0 249 32',
+    '0 0 249 35',
   );
-  wave.style.zIndex = '-1';
+  wave.style.cssText += 'z-index:-1;filter:drop-shadow(0 2px 3px #071c1c26);';
   const verdict = document.createElement('span');
-  verdict.style.cssText = 'color:#ffb1b5;font-weight:700;text-shadow:0 1px 3px #071c1c;';
+  verdict.style.cssText =
+    'background:#ff6d7924;color:#ffabb0;border-radius:99px;padding:5px 9px;font-weight:650;';
   verdict.textContent = strings(language).link.badge;
-  badge.append(linkBrand(88), verdict, wave);
+  badge.append(linkBrand(100), verdict, wave);
   return badge;
 }
 
@@ -191,7 +191,7 @@ export function linkResultCard(verdict: LinkVerdict, language: string): HTMLElem
   const copy = document.createElement('div');
   const title = document.createElement('div');
   title.textContent = alert.title;
-  title.style.cssText = 'font-weight:650;font-size:14px;line-height:1.3;color:#f3fbf9;';
+  title.style.cssText = 'font-weight:650;font-size:14px;line-height:1.3;color:#f17c84;';
   const reason = document.createElement('div');
   reason.textContent = alert.description;
   reason.style.cssText = 'color:#a0b9b3;font-size:11px;margin:4px 0;';

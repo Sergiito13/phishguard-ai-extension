@@ -118,17 +118,14 @@ export default defineContentScript({
         if (!mark.hidden && badge) {
           const width = badge.offsetWidth;
           const height = badge.offsetHeight;
-          const beside = r.right + width + 10 <= innerWidth;
+          const beside = r.right + width + 4 <= innerWidth;
           const left = beside
-            ? r.width + 10
+            ? r.width + 2
             : Math.max(4 - r.left, Math.min(0, innerWidth - r.left - width - 6));
           badge.style.left = left + 'px';
           badge.style.top =
-            (beside
-              ? (r.height + 4 - height) / 2
-              : r.top > height + 6
-                ? -height - 5
-                : r.height + 8) + 'px';
+            (beside ? r.height + 5 - height : r.top > height + 6 ? -height - 5 : r.height + 8) +
+            'px';
         }
       }
     }
