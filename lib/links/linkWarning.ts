@@ -1,6 +1,15 @@
 import { normalizeOrigin } from '../analysis/normalizeOrigin';
-import { inPageAlert as esAlert, linkScan as es } from '../../i18n/locales/es.json';
-import { inPageAlert as enAlert, linkScan as en } from '../../i18n/locales/en.json';
+import logoMarkup from '../../public/brand/phishguard-logo-dark.svg?raw';
+import {
+  inPageAlert as esAlert,
+  linkScan as es,
+  result as esResult,
+} from '../../i18n/locales/es.json';
+import {
+  inPageAlert as enAlert,
+  linkScan as en,
+  result as enResult,
+} from '../../i18n/locales/en.json';
 
 export interface LinkVerdict {
   origin: string;
@@ -8,7 +17,9 @@ export interface LinkVerdict {
   threshold: number;
 }
 export function strings(language: string) {
-  return language.startsWith('es') ? { alert: esAlert, link: es } : { alert: enAlert, link: en };
+  return language.startsWith('es')
+    ? { alert: esAlert, link: es, result: esResult }
+    : { alert: enAlert, link: en, result: enResult };
 }
 export function linkReason(verdict: LinkVerdict, language: string) {
   const { link } = strings(language);
@@ -47,37 +58,126 @@ export function confirmDestination(
   return true;
 }
 
-/** Existing PhishGuard brand mark, rendered without loading a website asset. */
-export function linkBrand(size = 18): HTMLSpanElement {
-  const brand = document.createElement('span');
-  brand.style.cssText =
-    'display:inline-flex;align-items:center;gap:5px;color:#87e9d0;font-weight:700;white-space:nowrap;letter-spacing:-.02em;';
+/**
+ * Small versions of the existing popup analysis result and web classification
+ * badge. The official wordmark is embedded from the original asset, rather
+ * than fetched in a website context.
+ */
+export function linkBrand(width = 175): SVGElement {
+  const logo = new DOMParser().parseFromString(logoMarkup, 'image/svg+xml').documentElement;
+  const svg = document.importNode(logo, true) as unknown as SVGElement;
+  svg.removeAttribute('aria-labelledby');
+  svg.setAttribute('aria-label', 'PhishGuard AI');
+  svg.style.cssText = 'display:block;flex:none;width:' + width + 'px;height:auto;';
+  return svg;
+}
+
+const dangerSurface = 'rgba(241,124,132,.08)';
+const dangerBorder = 'rgba(241,124,132,.25)';
+// Same Iconoir-style warning triangle as the popup status icon.
+function warningIcon(size: number) {
+  const icon = document.createElement('span');
+  icon.style.cssText =
+    'display:grid;place-items:center;flex:none;color:#f17c84;border:1px solid ' +
+    dangerBorder +
+    ';background:' +
+    dangerSurface +
+    ';border-radius:12px;width:' +
+    size +
+    'px;height:' +
+    size +
+    'px;';
   const ns = 'http://www.w3.org/2000/svg';
-  const logo = document.createElementNS(ns, 'svg');
-  logo.setAttribute('viewBox', '0 0 80 80');
-  logo.setAttribute('aria-hidden', 'true');
-  logo.style.cssText = 'flex:none;width:' + size + 'px;height:' + size + 'px;fill:currentColor;';
-  for (const d of [
-    'M 10.8 43.2 L 41.2 12.8 Q 43.6 10.4 47.1 10.4 H 71.0 Q 75.2 10.4 72.4 15.0 L 55.8 31.6 H 47.4 L 30.8 48.2 H 15.0 Q 9.6 48.2 10.8 43.2 Z',
-    'M 11.7 64.8 L 27.5 49.0 H 35.9 L 52.4 32.5 H 68.2 Q 74.2 32.5 72.5 37.8 L 42.9 67.4 Q 40.4 70.2 36.9 70.2 H 16.1 Q 9.1 70.2 11.7 64.8 Z',
-  ]) {
-    const path = document.createElementNS(ns, 'path');
-    path.setAttribute('d', d);
-    logo.append(path);
-  }
-  brand.append(logo, document.createTextNode('PhishGuard AI'));
-  return brand;
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.cssText =
+    'width:65%;height:65%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;';
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute(
+    'd',
+    'M12 9v5m0 3h.01M10.3 3.9a2 2 0 0 1 3.4 0l8 13.5A2 2 0 0 1 20 20.5H4a2 2 0 0 1-1.7-3.1z',
+  );
+  svg.append(path);
+  icon.append(svg);
+  return icon;
 }
 
 export function linkBadge(language: string): HTMLSpanElement {
   const badge = document.createElement('span');
   badge.style.cssText =
-    'position:absolute;display:inline-flex;align-items:center;gap:7px;background:#0a2423;color:#f17c84;border:1px solid #f17c84;border-radius:6px;padding:3px 7px;box-shadow:0 3px 10px #0003;font:700 11px/1.3 "Geist Sans",Inter,system-ui,sans-serif;white-space:nowrap;pointer-events:none;';
+    'position:absolute;display:inline-flex;align-items:center;gap:6px;background:#071c1c;border:1px solid rgba(135,233,208,.12);border-radius:99px;padding:2px 6px 2px 3px;box-shadow:0 2px 8px #0002;font:600 12px/1 "Geist Sans",system-ui,sans-serif;white-space:nowrap;pointer-events:none;';
   const verdict = document.createElement('span');
-  verdict.style.cssText = 'border-left:1px solid #f17c8460;padding-left:7px;';
+  // From the website's .classification-badge--danger.
+  verdict.style.cssText =
+    'display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:99px;background:rgba(255,109,121,.24);color:#ff9ca3;';
   verdict.textContent = strings(language).link.badge;
-  badge.append(linkBrand(14), verdict);
+  badge.append(linkBrand(83), verdict);
   return badge;
+}
+
+/** The popup's result banner, site and score adapted to the inline card. */
+export function linkResultCard(verdict: LinkVerdict, language: string): HTMLElement {
+  const { alert, result } = strings(language);
+  const card = document.createElement('section');
+  card.style.cssText =
+    'display:grid;gap:8px;box-sizing:border-box;padding:14px;background:radial-gradient(ellipse at 85% 0%,rgba(66,198,173,.08),transparent 55%),#071c1c;color:#f3fbf9;border:1px solid rgba(135,233,208,.24);border-radius:16px;box-shadow:0 12px 32px #0005;font:12px/1.45 "Geist Sans",system-ui,sans-serif;';
+  const header = document.createElement('header');
+  header.style.cssText = 'padding-bottom:8px;border-bottom:1px solid rgba(135,233,208,.12);';
+  header.append(linkBrand());
+  const domain = document.createElement('div');
+  domain.style.cssText =
+    'background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:8px 10px;color:#f3fbf9;font-weight:600;overflow-wrap:anywhere;';
+  domain.textContent = verdict.origin;
+  const banner = document.createElement('div');
+  banner.style.cssText =
+    'display:flex;align-items:flex-start;gap:10px;padding:11px;border:1px solid ' +
+    dangerBorder +
+    ';border-radius:16px;background:' +
+    dangerSurface +
+    ';';
+  const copy = document.createElement('div');
+  const title = document.createElement('div');
+  title.textContent = alert.title;
+  title.style.cssText = 'font-weight:650;font-size:14px;line-height:1.3;color:#f3fbf9;';
+  const reason = document.createElement('div');
+  reason.textContent = result.phishingDescription;
+  reason.style.cssText = 'color:#a0b9b3;font-size:11px;margin:4px 0;';
+  const experimental = document.createElement('div');
+  experimental.textContent = result.experimental;
+  experimental.style.cssText = 'color:#f17c84;font-size:10px;';
+  copy.append(title, reason, experimental);
+  banner.append(warningIcon(35), copy);
+  const overview = document.createElement('div');
+  overview.style.cssText = 'display:flex;align-items:center;gap:14px;padding:2px 6px;';
+  const ring = document.createElement('div');
+  const progress = verdict.score * 100;
+  ring.style.cssText =
+    'width:72px;height:72px;flex:none;box-sizing:border-box;padding:6px;border-radius:50%;background:conic-gradient(#f17c84 ' +
+    progress +
+    '%,rgba(255,255,255,.08) ' +
+    progress +
+    '%);';
+  const inner = document.createElement('div');
+  inner.style.cssText =
+    'display:grid;place-content:center;text-align:center;width:100%;height:100%;border-radius:50%;background:#0c2827;font-size:20px;font-weight:700;letter-spacing:-.04em;';
+  const number = new Intl.NumberFormat(language.startsWith('es') ? 'es-ES' : 'en-GB', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  inner.textContent = number.format(verdict.score);
+  ring.append(inner);
+  const facts = document.createElement('div');
+  facts.style.cssText = 'flex:1;color:#a0b9b3;font-size:11px;';
+  const score = document.createElement('strong');
+  score.textContent = alert.score;
+  score.style.cssText = 'color:#f3fbf9;display:block;font-size:12px;';
+  const threshold = document.createElement('div');
+  threshold.textContent = result.threshold + ': ' + number.format(verdict.threshold);
+  facts.append(score, threshold, document.createTextNode(alert.disclaimer));
+  overview.append(ring, facts);
+  card.append(header, domain, banner, overview);
+  return card;
 }
 
 export function showLinkWarning(
@@ -95,40 +195,33 @@ export function showLinkWarning(
   const backdrop = document.createElement('div');
   backdrop.style.cssText =
     'position:fixed;inset:0;display:grid;place-items:center;background:rgba(5,15,16,.62);pointer-events:auto;font:14px/1.5 system-ui;color:#f3fbf9;padding:16px;box-sizing:border-box;';
-  const panel = document.createElement('section');
+  const panel = linkResultCard(verdict, language);
   panel.setAttribute('role', 'alertdialog');
   panel.setAttribute('aria-modal', 'true');
   panel.setAttribute('aria-label', alert.title);
-  panel.style.cssText =
-    'width:min(420px,100%);box-sizing:border-box;background:#0a2423;border:1px solid #f17c84;border-top:4px solid #f17c84;border-radius:17px;padding:22px;box-shadow:0 16px 42px #0008;';
-  const title = document.createElement('h2');
-  title.textContent = alert.title;
-  title.style.cssText = 'font-size:20px;margin:6px 0;color:#f3fbf9';
-  const brand = linkBrand(26);
-  brand.style.cssText +=
-    'font-size:16px;padding-bottom:10px;border-bottom:1px solid #87e9d020;display:flex;';
-  const domain = document.createElement('p');
-  domain.textContent = verdict.origin;
-  domain.style.cssText = 'color:#f17c84;overflow-wrap:anywhere;font-weight:700;';
-  const reason = document.createElement('p');
-  reason.textContent = linkReason(verdict, language);
+  panel.style.cssText += 'width:min(380px,100%);max-height:calc(100vh - 32px);overflow:auto;';
   const advice = document.createElement('p');
   advice.textContent = alert.advice;
-  advice.style.cssText = 'background:#f17c8417;padding:10px;border-radius:8px;';
+  advice.style.cssText =
+    'margin:0;background:' +
+    dangerSurface +
+    ';border:1px solid ' +
+    dangerBorder +
+    ';padding:10px;border-radius:12px;color:#a0b9b3;font-size:11px;';
   const note = document.createElement('p');
-  note.textContent = `${alert.experimental} ${alert.disclaimer}`;
-  note.style.cssText = 'color:#b6cbc6;font-size:12px;';
+  note.textContent = alert.experimental;
+  note.style.cssText = 'color:#a0b9b3;font-size:10px;margin:0;';
   const actions = document.createElement('div');
-  actions.style.cssText = 'display:flex;gap:12px;justify-content:space-between;margin-top:18px';
+  actions.style.cssText = 'display:flex;gap:12px;justify-content:space-between;margin-top:4px';
   const cancel = document.createElement('button');
   const proceed = document.createElement('button');
   cancel.type = proceed.type = 'button';
   cancel.textContent = link.cancel;
   proceed.textContent = link.continue;
   cancel.style.cssText =
-    'flex:1;background:#87e9d0;color:#071c1c;border:0;border-radius:9px;padding:10px;cursor:pointer;font:600 13px system-ui;';
+    'flex:1;background:#87e9d0;color:#071c1c;border:0;border-radius:12px;padding:10px;cursor:pointer;font:600 13px system-ui;';
   proceed.style.cssText =
-    'flex:1;background:transparent;color:#f3fbf9;border:1px solid #f17c84;border-radius:9px;padding:10px;cursor:pointer;font:600 13px system-ui;';
+    'flex:1;background:transparent;color:#f3fbf9;border:1px solid #f17c84;border-radius:12px;padding:10px;cursor:pointer;font:600 13px system-ui;';
   function close(restore = true) {
     backdrop.remove();
     if (restore && previous.isConnected) previous.focus({ preventScroll: true });
@@ -154,7 +247,7 @@ export function showLinkWarning(
     }
   });
   actions.append(cancel, proceed);
-  panel.append(brand, title, domain, reason, advice, note, actions);
+  panel.append(advice, note, actions);
   backdrop.append(panel);
   root.append(backdrop);
   cancel.focus();

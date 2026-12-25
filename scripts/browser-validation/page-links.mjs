@@ -264,7 +264,7 @@ try {
     x: r.x + r.width / 2,
     y: r.y + r.height / 2,
   });
-  await until(async () => text(await tree(), 'posible phishing'));
+  await until(async () => text(await tree(), 'Posible phishing detectado'));
   await screenshot(page, 'webmail-tooltip');
   await click(page, r.x + r.width / 2, r.y + r.height / 2);
   await until(async () =>

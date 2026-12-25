@@ -99,3 +99,9 @@ The branded link alert adds the existing logo, a bilingual explicit phishing lab
 and contextual tooltip. The Chromium build is 662,790 total / 454,435 JS bytes;
 only the runtime link-script cap increases from 17,000 to 18,500 bytes
 (measured 17,894). All aggregate and startup budgets remain unchanged.
+
+The native-style card embeds the existing full SVG wordmark and reuses the
+popup verdict/score layout and web danger badge. Runtime link-script ceiling
+25,500 bytes; aggregate JavaScript ceiling 462,000 bytes. Total extension
+ceiling (670,000), startup, font and workload budgets remain unchanged.
+Measured: Chromium 669,361 total / 461,006 JS / 24,465 link-script / 336,715 popup startup bytes.

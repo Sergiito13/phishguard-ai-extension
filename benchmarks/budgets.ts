@@ -4,8 +4,8 @@ export const BUNDLE_BUDGETS = {
   totalBytes: 670_000,
   popupStartupBytes: 340_000,
   popupEntryBytes: 280_000,
-  javascriptBytes: 455_000,
-  linkScriptBytes: 18_500,
+  javascriptBytes: 462_000,
+  linkScriptBytes: 25_500,
   backgroundBytes: 52_000,
   fontBytes: 140_000,
 } as const;

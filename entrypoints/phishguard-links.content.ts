@@ -2,10 +2,8 @@ import { browser } from 'wxt/browser';
 import {
   eventAnchor,
   destinationFor,
-  linkReason,
-  linkBrand,
+  linkResultCard,
   linkBadge,
-  strings,
   showLinkWarning,
   type LinkVerdict,
 } from '../lib/links/linkWarning';
@@ -94,7 +92,7 @@ export default defineContentScript({
         if (!mark) {
           mark = document.createElement('div');
           mark.style.cssText =
-            'position:absolute;box-sizing:border-box;pointer-events:none;border:1px solid #f17c84;border-radius:5px;background:#f17c8412;box-shadow:0 0 0 2px #f17c8430;';
+            'position:absolute;box-sizing:border-box;pointer-events:none;border:1px solid rgba(241,124,132,.65);border-radius:8px;background:rgba(241,124,132,.12);';
           mark.append(linkBadge(language));
           ensureOverlay().append(mark);
           marks.set(anchor, mark);
@@ -209,19 +207,8 @@ export default defineContentScript({
       tooltip = document.createElement('div');
       tooltip.setAttribute('role', 'tooltip');
       tooltip.style.cssText =
-        'position:absolute;width:min(310px,calc(100vw - 16px));box-sizing:border-box;padding:13px;border-radius:12px;background:#0a2423;color:#f3fbf9;font:12px/1.45 "Geist Sans",Inter,system-ui,sans-serif;box-shadow:0 8px 26px #0005;border:1px solid #f17c84;border-top:3px solid #f17c84;pointer-events:none;';
-      const brand = linkBrand(22);
-      brand.style.cssText += 'font-size:13px;';
-      const heading = document.createElement('strong');
-      heading.textContent = strings(language).alert.title;
-      heading.style.cssText = 'display:block;color:#f17c84;font-size:14px;margin:9px 0 4px;';
-      const reason = document.createElement('div');
-      reason.textContent = linkReason(marked.verdict, language);
-      reason.style.color = '#b6cbc6';
-      const note = document.createElement('div');
-      note.textContent = strings(language).alert.disclaimer;
-      note.style.cssText = 'color:#9cb7b0;font-size:10px;margin-top:8px;';
-      tooltip.append(brand, heading, reason, note);
+        'position:absolute;width:min(330px,calc(100vw - 16px));pointer-events:none;';
+      tooltip.append(linkResultCard(marked.verdict, language));
       const r = marked.anchor.getBoundingClientRect();
       ensureOverlay().append(tooltip);
       const width = tooltip.offsetWidth;
