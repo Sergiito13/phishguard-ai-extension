@@ -1,6 +1,15 @@
 import { browser } from 'wxt/browser';
+import {
+  eventAnchor,
+  destinationFor,
+  linkReason,
+  strings,
+  showLinkWarning,
+  type LinkVerdict,
+} from '../lib/links/linkWarning';
+import { normalizeOrigin } from '../lib/analysis/normalizeOrigin';
 import { isWarningSender, warningBackgroundUrls } from '../lib/analysis/warningMessages';
-import { collectPageLinks, flaggedOrigin } from '../lib/links/linkDom';
+import { collectPageLinks, flaggedVerdict } from '../lib/links/linkDom';
 import {
   LINK_BATCH_REQUEST,
   LINK_START,
@@ -24,12 +33,17 @@ export default defineContentScript({
     let shadow: ShadowRoot | undefined;
     let observer: MutationObserver | undefined;
     const seen = new Set<string>();
-    const flagged = new Set<string>();
+    const flagged = new Map<string, LinkVerdict>();
+    let tooltip: HTMLDivElement | undefined;
+    let closeWarning: (() => void) | undefined;
     let busy = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const marks = new Map<HTMLAnchorElement, HTMLDivElement>();
     function clear() {
       lifecycle?.abort();
+      closeWarning?.();
+      closeWarning = undefined;
+      tooltip = undefined;
       observer?.disconnect();
       if (timer) clearTimeout(timer);
       host?.remove();
@@ -68,7 +82,7 @@ export default defineContentScript({
           mark.style.cssText =
             'position:absolute;box-sizing:border-box;pointer-events:none;border:1px solid #d74b60;border-radius:4px;box-shadow:0 0 0 2px #d74b6020;';
           const badge = document.createElement('span');
-          badge.textContent = language.startsWith('es') ? '⚠ Riesgo' : '⚠ Risk';
+          badge.textContent = '! ' + strings(language).link.badge;
           badge.style.cssText =
             'position:absolute;top:-15px;right:-2px;background:#a7253b;color:white;padding:2px 5px;border-radius:4px;font:600 10px system-ui;white-space:nowrap;';
           mark.append(badge);
@@ -110,8 +124,8 @@ export default defineContentScript({
           Array.isArray((response as { items?: unknown }).items)
         ) {
           for (const item of (response as { items: unknown[] }).items) {
-            const origin = flaggedOrigin(item);
-            if (origin && origins.includes(origin)) flagged.add(origin);
+            const verdict = flaggedVerdict(item);
+            if (verdict && origins.includes(verdict.origin)) flagged.set(verdict.origin, verdict);
           }
         }
         draw();
@@ -120,6 +134,59 @@ export default defineContentScript({
       } finally {
         if (token === before) busy = false;
       }
+    }
+    function markedAnchor(event: Event) {
+      const anchor = eventAnchor(event);
+      if (!anchor || !marks.has(anchor)) return;
+      const parsed = normalizeOrigin(anchor.href);
+      const verdict = parsed.ok ? flagged.get(parsed.origin) : undefined;
+      return verdict && destinationFor(anchor, verdict) ? { anchor, verdict } : undefined;
+    }
+    function hideTip() {
+      tooltip?.remove();
+      tooltip = undefined;
+    }
+    function showTip(event: Event) {
+      const marked = markedAnchor(event);
+      if (!marked) return;
+      hideTip();
+      tooltip = document.createElement('div');
+      tooltip.setAttribute('role', 'tooltip');
+      tooltip.style.cssText =
+        'position:absolute;max-width:290px;padding:9px 12px;border-radius:7px;background:#0a2423;color:#f3fbf9;font:12px/1.45 system-ui;box-shadow:0 6px 18px #0004;border:1px solid #f17c84;pointer-events:none;';
+      tooltip.textContent = linkReason(marked.verdict, language);
+      const r = marked.anchor.getBoundingClientRect();
+      tooltip.style.left = `${Math.max(4, Math.min(r.left, innerWidth - 310))}px`;
+      tooltip.style.top = `${Math.min(r.bottom + 5, Math.max(4, innerHeight - 100))}px`;
+      ensureOverlay().append(tooltip);
+    }
+    function intercept(event: MouseEvent) {
+      if (
+        !event.isTrusted ||
+        !(event.button === 0 || (event.type === 'auxclick' && event.button === 1))
+      )
+        return;
+      const marked = markedAnchor(event);
+      if (!marked) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      hideTip();
+      closeWarning?.();
+      const before = token;
+      const newTab =
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.button === 1 ||
+        marked.anchor.target.toLowerCase() === '_blank';
+      closeWarning = showLinkWarning(
+        ensureOverlay(),
+        marked.anchor,
+        marked.verdict,
+        language,
+        newTab,
+        () => token === before && !lifecycle?.signal.aborted,
+      );
     }
     function schedule() {
       if (timer) clearTimeout(timer);
@@ -173,6 +240,12 @@ export default defineContentScript({
       window.addEventListener('scroll', draw, { capture: true, passive: true, signal });
       window.addEventListener('resize', draw, { passive: true, signal });
       window.addEventListener('pagehide', clear, { once: true, signal });
+      window.addEventListener('mouseover', showTip, { capture: true, signal });
+      window.addEventListener('focusin', showTip, { capture: true, signal });
+      window.addEventListener('mouseout', hideTip, { capture: true, signal });
+      window.addEventListener('focusout', hideTip, { capture: true, signal });
+      window.addEventListener('click', intercept, { capture: true, signal });
+      window.addEventListener('auxclick', intercept, { capture: true, signal });
       void scan();
     });
   },

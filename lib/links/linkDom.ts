@@ -1,4 +1,5 @@
 import { normalizeOrigin } from '../analysis/normalizeOrigin';
+import type { LinkVerdict } from './linkWarning';
 import { MAX_PAGE_LINKS, MAX_PAGE_ORIGINS } from './linkBatch';
 
 export interface PageLink {
@@ -37,7 +38,7 @@ export function collectPageLinks(
   }
   return result;
 }
-export function flaggedOrigin(value: unknown): string | undefined {
+export function flaggedVerdict(value: unknown): LinkVerdict | undefined {
   if (!value || typeof value !== 'object') return;
   const item = value as Record<string, unknown>;
   if (typeof item.origin !== 'string' || !item.reply || typeof item.reply !== 'object') return;
@@ -56,5 +57,12 @@ export function flaggedOrigin(value: unknown): string | undefined {
     result.phishing_score > 1
   )
     return;
-  return parsed.origin;
+  if (
+    typeof result.threshold !== 'number' ||
+    !Number.isFinite(result.threshold) ||
+    result.threshold < 0 ||
+    result.threshold > 1
+  )
+    return;
+  return { origin: parsed.origin, score: result.phishing_score, threshold: result.threshold };
 }
