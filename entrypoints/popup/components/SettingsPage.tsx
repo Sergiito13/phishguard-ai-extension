@@ -9,6 +9,7 @@ import type { AnalysisPreferencesState } from '../hooks/useAnalysisPreferences';
 import type { AnalysisHistoryState } from '../hooks/useAnalysisHistory';
 import type { HistoryContext } from '../../../lib/history/historyAccess';
 import { CacheClearControl } from './CacheClearControl';
+import { LinkScanSettings } from './LinkScanSettings';
 import type { CacheClearScope } from '../../../lib/analysis/sessionCache';
 import { LocalDataExportControl } from './LocalDataExportControl';
 import '../SettingsPage.css';
@@ -170,6 +171,7 @@ export function SettingsPage({
             note={!preferences.backgroundAnalysisEnabled ? t('settings.preferences.inPageRequiresBackground') : undefined}
             onClick={() => void onInPageWarningsChange(!preferences.inPageWarningsEnabled)}
           />
+          <LinkScanSettings context={context} disabled={preferences.status !== 'ready'} />
           <div className="settings-page__preference settings-page__preference--divider">
             <div className="settings-page__preference-copy">
               <strong>{t('settings.history.label')}</strong>

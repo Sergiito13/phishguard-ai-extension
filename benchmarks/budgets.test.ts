@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { BUNDLE_BUDGETS, checkPerformanceBudgets, EXPECTED_COUNTERS } from './budgets';
 
-// Recorded PERF-011 production measurements (unpacked bytes, Windows/Bun).
+// Recorded page-link analysis production measurements (unpacked bytes, Windows/Bun).
 function baseline() {
   const chrome = {
-    totalBytes: 624510,
-    popupStartupBytes: 331249,
-    popupEntryBytes: 266925,
-    javascriptBytes: 417205,
+    totalBytes: 660772,
+    popupStartupBytes: 336691,
+    popupEntryBytes: 272253,
+    javascriptBytes: 452417,
+    linkScriptBytes: 15900,
+    backgroundBytes: 50483,
     fontBytes: 138892,
   };
   return {
-    bundles: { chrome, firefox: { ...chrome, totalBytes: 624627 } },
+    bundles: { chrome, firefox: { ...chrome, totalBytes: 660889 } },
     counters: {
       concurrentGroupsIncludingWarmup: 120,
       concurrentConsumersPerGroup: 8,
@@ -111,7 +113,7 @@ describe('deterministic performance budgets', () => {
     expect(
       checkPerformanceBudgets(bundles, { ...counters, pendingFlightsAfterCleanup: 1 }),
     ).toEqual([
-      'chrome.totalBytes: 650001 bytes exceeds 650000 bytes',
+      'chrome.totalBytes: 670001 bytes exceeds 670000 bytes',
       'firefox.fontBytes: 140001 bytes exceeds 140000 bytes',
       'workloads.pendingFlightsAfterCleanup: expected 0, measured 1',
     ]);

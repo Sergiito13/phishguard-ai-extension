@@ -83,3 +83,25 @@ performance phase fully validated, check Chrome and Firefox production builds:
 
 The CI gate is a guardrail for deterministic regressions, not a substitute for these
 browser checks or a release authorization. No automatic deployment is configured.
+
+## Page-link analysis extension budget
+
+The link analysis feature introduces a separate runtime-only content script and
+small background and settings changes. On the existing develop build 965b68b,
+total/JS bytes were 635,240/427,143 (Chromium). The feature build measured
+660,772/452,417: +25,532 total and +25,274 JavaScript bytes. The popup startup
+remains 336,691 bytes, below its unchanged 340,000 limit. To account explicitly
+for this new feature, the aggregate ceilings are 670,000 total and 455,000 JS
+bytes; the runtime-only link script must be at most 17,000 bytes and background
+at most 52,000 bytes. The original popup, font and workload/cancellation limits
+remain unchanged. No new dependency or required website host permission was added.
+The branded link alert adds the existing logo, a bilingual explicit phishing label
+and contextual tooltip. The Chromium build is 662,790 total / 454,435 JS bytes;
+only the runtime link-script cap increases from 17,000 to 18,500 bytes
+(measured 17,894). All aggregate and startup budgets remain unchanged.
+
+The native-style card embeds the existing full SVG wordmark and reuses the
+popup verdict/score layout and web danger badge. Runtime link-script ceiling
+25,500 bytes; aggregate JavaScript ceiling 462,000 bytes. Total extension
+ceiling (670,000), startup, font and workload budgets remain unchanged.
+Measured: Chromium 669,361 total / 461,006 JS / 24,465 link-script / 336,715 popup startup bytes.

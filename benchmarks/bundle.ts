@@ -47,6 +47,10 @@ export function measureBundle(directory: string) {
   const popupStartupFiles = files.filter((file) => startupPaths.includes(file.path));
   return {
     totalBytes: sum(files),
+    linkScriptBytes: sum(
+      files.filter((file) => file.path === 'content-scripts/phishguard-links.js'),
+    ),
+    backgroundBytes: sum(files.filter((file) => file.path === 'background.js')),
     javascriptBytes: sum(files.filter((file) => file.path.endsWith('.js'))),
     cssBytes: sum(files.filter((file) => file.path.endsWith('.css'))),
     fontBytes: sum(files.filter((file) => /\.(woff2?|ttf|otf)$/.test(file.path))),

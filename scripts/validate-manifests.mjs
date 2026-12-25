@@ -1,5 +1,5 @@
-﻿import console from 'node:console';
-import { readFileSync } from 'node:fs';
+import console from 'node:console';
+import { readFileSync, existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const chrome = JSON.parse(readFileSync('.output/chrome-mv3/manifest.json', 'utf8'));
@@ -10,6 +10,10 @@ const warningOrigins = ['http://*/*', 'https://*/*'];
 const apiOrigin = 'http://127.0.0.1:8000/*';
 
 assert.equal(chrome.manifest_version, 3);
+assert.equal(chrome.content_scripts, undefined);
+assert.equal(firefox.content_scripts, undefined);
+for (const target of ['chrome-mv3', 'firefox-mv2'])
+  assert.ok(existsSync(`.output/${target}/content-scripts/phishguard-links.js`));
 assert.equal(firefox.manifest_version, 2);
 
 for (const origin of warningOrigins) {

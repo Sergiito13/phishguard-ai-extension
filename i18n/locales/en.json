@@ -246,5 +246,20 @@
     "calibrated": "Calibrated",
     "uncalibrated": "Uncalibrated",
     "disclaimer": "This score is not a phishing probability."
+  },
+  "linkScan": {
+    "classification": "Experimental classification",
+    "badge": "Potential phishing",
+    "reason": "The model flagged this origin as possible phishing (score {{score}}, threshold {{threshold}}).",
+    "cancel": "Go back",
+    "continue": "Continue to website",
+    "label": "Analyze links on the page",
+    "description": "Sends only HTTP/HTTPS origins of up to 20 distinct links to the configured API; marks possible risks before clicking. Disabled in private browsing.",
+    "exclusions": "Excluded sites (one origin per line)",
+    "placeholder": "https://example.test",
+    "save": "Save exclusions",
+    "error": "Could not save or verify the permission.",
+    "invalid": "Enter valid HTTP/HTTPS origins (max. 100).",
+    "saved": "Exclusions saved."
   }
 }

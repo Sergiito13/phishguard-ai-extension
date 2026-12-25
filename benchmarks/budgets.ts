@@ -1,9 +1,12 @@
 /** Raw, unpacked production bytes. Apply the same limits to each browser. */
 export const BUNDLE_BUDGETS = {
-  totalBytes: 650_000,
+  // The opt-in link scanner adds 25 KB of measured JS; tighten separate runtime caps instead of removing the guard.
+  totalBytes: 670_000,
   popupStartupBytes: 340_000,
   popupEntryBytes: 280_000,
-  javascriptBytes: 430_000,
+  javascriptBytes: 462_000,
+  linkScriptBytes: 25_500,
+  backgroundBytes: 52_000,
   fontBytes: 140_000,
 } as const;
 

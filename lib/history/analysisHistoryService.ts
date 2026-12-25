@@ -1,3 +1,4 @@
+import { LINK_SCAN_ENABLED, LINK_SCAN_EXCLUSIONS } from '../preferences/linkScanPreferences';
 import { StorageDeadline, StorageDeadlineError } from '../storage/storageDeadline';
 import type { AnalysisResponse } from '../../types/analysis';
 import {
@@ -161,6 +162,8 @@ export class AnalysisHistoryService {
       [BACKGROUND_ANALYSIS_ENABLED_KEY]: false,
       [THREAT_NOTIFICATIONS_ENABLED_KEY]: false,
       [IN_PAGE_WARNINGS_ENABLED_KEY]: false,
+        [LINK_SCAN_ENABLED]: false,
+        [LINK_SCAN_EXCLUSIONS]: [],
       [HISTORY_ENABLED_KEY]: false,
       [HISTORY_ENTRIES_KEY]: [],
       [HISTORY_RETENTION_KEY]: 0,

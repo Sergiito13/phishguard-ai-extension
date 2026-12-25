@@ -246,5 +246,20 @@
     "calibrated": "Calibrado",
     "uncalibrated": "No calibrado",
     "disclaimer": "La puntuación no es una probabilidad de phishing."
+  },
+  "linkScan": {
+    "classification": "Clasificación experimental",
+    "badge": "Posible phishing",
+    "reason": "El modelo marcó este origen como posible phishing (puntuación {{score}}, umbral {{threshold}}).",
+    "cancel": "Volver atrás",
+    "continue": "Continuar al sitio",
+    "label": "Analizar enlaces de la página",
+    "description": "Envía únicamente los orígenes HTTP/HTTPS de hasta 20 enlaces distintos a la API configurada; marca posibles riesgos antes del clic. Desactivado en navegación privada.",
+    "exclusions": "Sitios excluidos (un origen por línea)",
+    "placeholder": "https://ejemplo.es",
+    "save": "Guardar exclusiones",
+    "error": "No se pudo guardar o verificar el permiso.",
+    "invalid": "Introduce orígenes HTTP/HTTPS válidos (máx. 100).",
+    "saved": "Exclusiones guardadas."
   }
 }

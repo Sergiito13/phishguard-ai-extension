@@ -42,6 +42,8 @@ async function main() {
       popupEntryBytes: bundle.popupEntryBytes,
       popupStartupBytes: bundle.popupStartupBytes,
       javascriptBytes: bundle.javascriptBytes,
+      linkScriptBytes: bundle.linkScriptBytes,
+      backgroundBytes: bundle.backgroundBytes,
       fontBytes: bundle.fontBytes,
     })),
   );

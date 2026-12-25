@@ -1,3 +1,4 @@
+import { LINK_SCAN_ENABLED, LINK_SCAN_EXCLUSIONS, exclusionsFromStorage } from '../preferences/linkScanPreferences';
 import { parseHistoryEntries } from '../history/analysisHistory';
 import { matchesHistoryContext, type HistoryContext, type HistoryTab } from '../history/historyAccess';
 import { readHistoryRetentionDays } from '../history/historyRetention';
@@ -10,6 +11,8 @@ import {
 import { StorageDeadline } from '../storage/storageDeadline';
 
 const preferenceKeys = [
+  LINK_SCAN_ENABLED,
+  LINK_SCAN_EXCLUSIONS,
   AUTO_ANALYZE_ON_OPEN_KEY,
   BACKGROUND_ANALYSIS_ENABLED_KEY,
   THREAT_NOTIFICATIONS_ENABLED_KEY,
@@ -42,6 +45,8 @@ export function buildLocalDataExport(stored: unknown, reply: unknown, language: 
       backgroundAnalysisEnabled: values[BACKGROUND_ANALYSIS_ENABLED_KEY] === true,
       threatNotificationsEnabled: values[THREAT_NOTIFICATIONS_ENABLED_KEY] === true,
       inPageWarningsEnabled: values[IN_PAGE_WARNINGS_ENABLED_KEY] === true,
+      pageLinkScanEnabled: values[LINK_SCAN_ENABLED] === true,
+      pageLinkScanExclusions: exclusionsFromStorage(values[LINK_SCAN_EXCLUSIONS]),
       interfaceLanguage: language === 'en' || language === 'es' ? language : null,
       historyEnabled: history.enabled,
       historyRetentionDays: retentionDays,

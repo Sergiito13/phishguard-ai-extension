@@ -1,3 +1,4 @@
+import { LINK_SCAN_ENABLED, LINK_SCAN_EXCLUSIONS } from '../preferences/linkScanPreferences';
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import type { AnalysisResponse } from '../../types/analysis';
@@ -23,6 +24,8 @@ const expected = {
   [BACKGROUND_ANALYSIS_ENABLED_KEY]: false,
   [THREAT_NOTIFICATIONS_ENABLED_KEY]: false,
   [IN_PAGE_WARNINGS_ENABLED_KEY]: false,
+  [LINK_SCAN_ENABLED]: false,
+  [LINK_SCAN_EXCLUSIONS]: [],
   [HISTORY_ENABLED_KEY]: false,
   [HISTORY_ENTRIES_KEY]: [],
   [HISTORY_RETENTION_KEY]: 0,
@@ -46,6 +49,8 @@ function historyFixture() {
     [BACKGROUND_ANALYSIS_ENABLED_KEY]: true,
     [THREAT_NOTIFICATIONS_ENABLED_KEY]: true,
     [IN_PAGE_WARNINGS_ENABLED_KEY]: true,
+    [LINK_SCAN_ENABLED]: true,
+    [LINK_SCAN_EXCLUSIONS]: ['https://excluded.test'],
     [HISTORY_ENABLED_KEY]: true,
     [HISTORY_ENTRIES_KEY]: [toHistoryEntry(result)],
     [HISTORY_RETENTION_KEY]: 30,
@@ -85,7 +90,7 @@ function preferencesFixture() {
 }
 
 describe('PRIV-009 scoped reset and history consistency', () => {
-  it('writes only the seven analysis and history reset keys as one batch', async () => {
+  it('writes only the nine analysis and history reset keys as one batch', async () => {
     const f = historyFixture();
     await f.history.resetAnalysisData();
     assert.deepEqual(f.writes, [expected]);
