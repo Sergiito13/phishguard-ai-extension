@@ -4,6 +4,7 @@ import {
   destinationFor,
   linkResultCard,
   linkBadge,
+  linkWave,
   showLinkWarning,
   type LinkVerdict,
 } from '../lib/links/linkWarning';
@@ -91,9 +92,8 @@ export default defineContentScript({
         let mark = marks.get(anchor);
         if (!mark) {
           mark = document.createElement('div');
-          mark.style.cssText =
-            'position:absolute;box-sizing:border-box;pointer-events:none;border:1px solid rgba(241,124,132,.65);border-radius:8px;background:rgba(241,124,132,.12);';
-          mark.append(linkBadge(language));
+          mark.style.cssText = 'position:absolute;box-sizing:border-box;pointer-events:none;';
+          mark.append(linkBadge(language), linkWave());
           ensureOverlay().append(mark);
           marks.set(anchor, mark);
         }

@@ -248,6 +248,7 @@
     "disclaimer": "This score is not a phishing probability."
   },
   "linkScan": {
+    "classification": "Experimental classification",
     "badge": "Potential phishing",
     "reason": "The model flagged this origin as possible phishing (score {{score}}, threshold {{threshold}}).",
     "cancel": "Go back",

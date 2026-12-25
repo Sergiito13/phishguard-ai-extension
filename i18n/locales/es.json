@@ -248,6 +248,7 @@
     "disclaimer": "La puntuación no es una probabilidad de phishing."
   },
   "linkScan": {
+    "classification": "Clasificación experimental",
     "badge": "Posible phishing",
     "reason": "El modelo marcó este origen como posible phishing (puntuación {{score}}, umbral {{threshold}}).",
     "cancel": "Volver atrás",

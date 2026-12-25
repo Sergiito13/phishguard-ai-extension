@@ -1,15 +1,7 @@
 import { normalizeOrigin } from '../analysis/normalizeOrigin';
 import logoMarkup from '../../public/brand/phishguard-logo-dark.svg?raw';
-import {
-  inPageAlert as esAlert,
-  linkScan as es,
-  result as esResult,
-} from '../../i18n/locales/es.json';
-import {
-  inPageAlert as enAlert,
-  linkScan as en,
-  result as enResult,
-} from '../../i18n/locales/en.json';
+import { inPageAlert as esAlert, linkScan as es } from '../../i18n/locales/es.json';
+import { inPageAlert as enAlert, linkScan as en } from '../../i18n/locales/en.json';
 
 export interface LinkVerdict {
   origin: string;
@@ -17,9 +9,7 @@ export interface LinkVerdict {
   threshold: number;
 }
 export function strings(language: string) {
-  return language.startsWith('es')
-    ? { alert: esAlert, link: es, result: esResult }
-    : { alert: enAlert, link: en, result: enResult };
+  return language.startsWith('es') ? { alert: esAlert, link: es } : { alert: enAlert, link: en };
 }
 export function linkReason(verdict: LinkVerdict, language: string) {
   const { link } = strings(language);
@@ -103,28 +93,90 @@ function warningIcon(size: number) {
   return icon;
 }
 
+/**
+ * The web background's rising curves, adapted to a compact warning ribbon.
+ * Coral is reserved for the phishing verdict; teal identifies PhishGuard.
+ */
+function waveShape(paths: readonly [string, string, string?][], viewBox: string): SVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', viewBox);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';
+  for (const [d, fill, stroke] of paths) {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill', fill);
+    if (stroke) {
+      path.setAttribute('stroke', stroke);
+      path.setAttribute('vector-effect', 'non-scaling-stroke');
+    }
+    svg.append(path);
+  }
+  return svg;
+}
+
+/** Translucent wave highlight over the bottom of the link; never covers its text. */
+export function linkWave(): SVGElement {
+  const wave = waveShape(
+    [
+      ['M0 15 C22 15 31 12 45 13 C65 15 78 7 100 5 L100 20 H0Z', '#f17c8450'],
+      ['M0 17 C26 17 33 12 48 14 S81 10 100 6', 'none', '#f17c84'],
+      ['M0 19 C24 19 39 15 52 16 S82 14 100 10', 'none', '#53dace'],
+    ],
+    '0 0 100 20',
+  );
+  wave.style.cssText += 'inset:auto 0 -3px;height:12px;';
+  return wave;
+}
+
 export function linkBadge(language: string): HTMLSpanElement {
   const badge = document.createElement('span');
   badge.style.cssText =
-    'position:absolute;display:inline-flex;align-items:center;gap:6px;background:#071c1c;border:1px solid rgba(135,233,208,.12);border-radius:99px;padding:2px 6px 2px 3px;box-shadow:0 2px 8px #0002;font:600 12px/1 "Geist Sans",system-ui,sans-serif;white-space:nowrap;pointer-events:none;';
+    'position:absolute;isolation:isolate;display:inline-flex;align-items:center;gap:7px;padding:4px 11px 5px 16px;font:650 12px/1 "Geist Sans",system-ui,sans-serif;white-space:nowrap;pointer-events:none;';
+  // Sweep up from the left to form the silhouette itself, echoing BackgroundArt.tsx.
+  const wave = waveShape(
+    [
+      ['M0 27 C13 26 15 4 38 3 H233 Q249 3 249 15 Q249 30 233 30 H0Z', '#071c1c'],
+      [
+        'M249 4 C205 7 193 16 164 17 C135 18 123 11 101 17 C78 24 48 25 0 27 C13 26 15 4 38 3 H233 Q249 3 249 4Z',
+        '#12605c',
+      ],
+      ['M0 28 C43 28 67 26 100 25 C128 24 145 28 166 25 C197 24 213 22 245 21', 'none', '#53dace'],
+      [
+        'M0 30 C57 29 85 24 115 25 C163 27 188 23 211 21 Q233 17 249 13 L249 15 Q249 30 233 30Z',
+        '#f17c8455',
+      ],
+    ],
+    '0 0 249 32',
+  );
+  wave.style.zIndex = '-1';
   const verdict = document.createElement('span');
-  // From the website's .classification-badge--danger.
-  verdict.style.cssText =
-    'display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:99px;background:rgba(255,109,121,.24);color:#ff9ca3;';
+  verdict.style.cssText = 'color:#ffb1b5;font-weight:700;text-shadow:0 1px 3px #071c1c;';
   verdict.textContent = strings(language).link.badge;
-  badge.append(linkBrand(83), verdict);
+  badge.append(linkBrand(88), verdict, wave);
   return badge;
 }
 
 /** The popup's result banner, site and score adapted to the inline card. */
 export function linkResultCard(verdict: LinkVerdict, language: string): HTMLElement {
-  const { alert, result } = strings(language);
+  const { alert, link } = strings(language);
   const card = document.createElement('section');
   card.style.cssText =
     'display:grid;gap:8px;box-sizing:border-box;padding:14px;background:radial-gradient(ellipse at 85% 0%,rgba(66,198,173,.08),transparent 55%),#071c1c;color:#f3fbf9;border:1px solid rgba(135,233,208,.24);border-radius:16px;box-shadow:0 12px 32px #0005;font:12px/1.45 "Geist Sans",system-ui,sans-serif;';
   const header = document.createElement('header');
-  header.style.cssText = 'padding-bottom:8px;border-bottom:1px solid rgba(135,233,208,.12);';
-  header.append(linkBrand());
+  header.style.cssText =
+    'position:relative;isolation:isolate;overflow:hidden;padding-bottom:8px;border-bottom:1px solid rgba(135,233,208,.12);';
+  const art = waveShape(
+    [
+      ['M249 0 C201 6 195 20 170 21 C133 24 121 13 96 24 C70 35 41 35 0 42 H249Z', '#12605c50'],
+      ['M0 41 C54 38 75 29 99 24 S144 31 173 24 S218 4 249 4', 'none', '#53dace70'],
+    ],
+    '0 0 249 45',
+  );
+  art.style.zIndex = '-1';
+  header.append(art, linkBrand());
   const domain = document.createElement('div');
   domain.style.cssText =
     'background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:8px 10px;color:#f3fbf9;font-weight:600;overflow-wrap:anywhere;';
@@ -141,10 +193,10 @@ export function linkResultCard(verdict: LinkVerdict, language: string): HTMLElem
   title.textContent = alert.title;
   title.style.cssText = 'font-weight:650;font-size:14px;line-height:1.3;color:#f3fbf9;';
   const reason = document.createElement('div');
-  reason.textContent = result.phishingDescription;
+  reason.textContent = alert.description;
   reason.style.cssText = 'color:#a0b9b3;font-size:11px;margin:4px 0;';
   const experimental = document.createElement('div');
-  experimental.textContent = result.experimental;
+  experimental.textContent = link.classification;
   experimental.style.cssText = 'color:#f17c84;font-size:10px;';
   copy.append(title, reason, experimental);
   banner.append(warningIcon(35), copy);
@@ -173,7 +225,7 @@ export function linkResultCard(verdict: LinkVerdict, language: string): HTMLElem
   score.textContent = alert.score;
   score.style.cssText = 'color:#f3fbf9;display:block;font-size:12px;';
   const threshold = document.createElement('div');
-  threshold.textContent = result.threshold + ': ' + number.format(verdict.threshold);
+  threshold.textContent = alert.threshold + ': ' + number.format(verdict.threshold);
   facts.append(score, threshold, document.createTextNode(alert.disclaimer));
   overview.append(ring, facts);
   card.append(header, domain, banner, overview);
