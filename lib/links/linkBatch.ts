@@ -3,15 +3,9 @@ import type { AnalysisReply } from '../analysis/analysisMessages';
 import type { CoordinatedAnalysis } from '../analysis/analysisCoordinator';
 import { toAnalysisErrorReply } from '../api/errorClassification';
 
-export const LINK_SCAN_ENABLED = 'phishguard:pageLinkScanEnabled';
-export const LINK_SCAN_EXCLUSIONS = 'phishguard:pageLinkScanExclusions';
-export const MAX_PAGE_ORIGINS = 20;
-export const MAX_PAGE_LINKS = 150;
-export const MAX_EXCLUSIONS = 100;
-export const LINK_PERMISSIONS = {
-  permissions: ['tabs', 'scripting'] as ('tabs' | 'scripting')[],
-  origins: ['http://*/*', 'https://*/*'],
-};
+import { MAX_PAGE_ORIGINS, normalizedOrigins } from '../preferences/linkScanPreferences';
+export * from '../preferences/linkScanPreferences';
+
 export const LINK_BATCH_REQUEST = 'phishguard:links:batch';
 export const LINK_START = 'phishguard:links:start';
 export const LINK_STOP = 'phishguard:links:stop';
@@ -26,24 +20,6 @@ export interface LinkResult {
 }
 export type LinkBatchReply =
   { ok: true; items: LinkResult[] } | Extract<AnalysisReply, { ok: false }>;
-
-export function normalizedOrigins(values: Iterable<string>, limit = MAX_PAGE_ORIGINS): string[] {
-  const origins = new Set<string>();
-  for (const value of values) {
-    const parsed = normalizeOrigin(value);
-    if (parsed.ok) origins.add(parsed.origin);
-    if (origins.size >= limit) break;
-  }
-  return [...origins];
-}
-
-export function exclusionsFromStorage(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return normalizedOrigins(
-    value.slice(0, MAX_EXCLUSIONS).filter((entry): entry is string => typeof entry === 'string'),
-    MAX_EXCLUSIONS,
-  );
-}
 
 export function parseLinkBatch(value: unknown): LinkBatchRequest | undefined {
   if (!value || typeof value !== 'object') return;

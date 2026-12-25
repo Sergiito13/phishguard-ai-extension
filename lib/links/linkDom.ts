@@ -9,6 +9,11 @@ export interface PageLink {
 export function visibleLink(anchor: HTMLAnchorElement): boolean {
   if (!anchor.isConnected || anchor.closest('[hidden]') || anchor.hasAttribute('download'))
     return false;
+  if (
+    typeof anchor.checkVisibility === 'function' &&
+    !anchor.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+  )
+    return false;
   const rect = anchor.getBoundingClientRect();
   const style = anchor.ownerDocument.defaultView?.getComputedStyle(anchor);
   return (

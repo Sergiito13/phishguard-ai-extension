@@ -83,3 +83,15 @@ performance phase fully validated, check Chrome and Firefox production builds:
 
 The CI gate is a guardrail for deterministic regressions, not a substitute for these
 browser checks or a release authorization. No automatic deployment is configured.
+
+## Page-link analysis extension budget
+
+The link analysis feature introduces a separate runtime-only content script and
+small background and settings changes. On the existing develop build 965b68b,
+total/JS bytes were 635,240/427,143 (Chromium). The feature build measured
+660,772/452,417: +25,532 total and +25,274 JavaScript bytes. The popup startup
+remains 336,691 bytes, below its unchanged 340,000 limit. To account explicitly
+for this new feature, the aggregate ceilings are 670,000 total and 455,000 JS
+bytes; the runtime-only link script must be at most 17,000 bytes and background
+at most 52,000 bytes. The original popup, font and workload/cancellation limits
+remain unchanged. No new dependency or required website host permission was added.

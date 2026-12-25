@@ -75,7 +75,7 @@ export function showLinkWarning(
   brand.textContent = 'PhishGuard AI';
   brand.style.color = '#87e9d0';
   const domain = document.createElement('p');
-  domain.textContent = new URL(verdict.origin).hostname;
+  domain.textContent = verdict.origin;
   domain.style.cssText = 'color:#f17c84;overflow-wrap:anywhere;font-weight:700;';
   const reason = document.createElement('p');
   reason.textContent = linkReason(verdict, language);
@@ -83,7 +83,7 @@ export function showLinkWarning(
   advice.textContent = alert.advice;
   advice.style.cssText = 'background:#f17c8417;padding:10px;border-radius:8px;';
   const note = document.createElement('p');
-  note.textContent = alert.disclaimer;
+  note.textContent = `${alert.experimental} ${alert.disclaimer}`;
   note.style.cssText = 'color:#b6cbc6;font-size:12px;';
   const actions = document.createElement('div');
   actions.style.cssText = 'display:flex;gap:12px;justify-content:space-between;margin-top:18px';

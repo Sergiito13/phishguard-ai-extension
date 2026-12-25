@@ -13,6 +13,8 @@ import { collectPageLinks, flaggedVerdict } from '../lib/links/linkDom';
 import {
   LINK_BATCH_REQUEST,
   LINK_START,
+  LINK_SCAN_ENABLED,
+  LINK_SCAN_EXCLUSIONS,
   LINK_STOP,
   MAX_PAGE_ORIGINS,
   exclusionsFromStorage,
@@ -33,7 +35,9 @@ export default defineContentScript({
     let shadow: ShadowRoot | undefined;
     let observer: MutationObserver | undefined;
     const seen = new Set<string>();
-    const flagged = new Map<string, LinkVerdict>();
+    const flagged = new Map<string, LinkVerdict & { expiresAt: number }>();
+    let positionFrame = 0;
+    let expiryTimer: ReturnType<typeof setTimeout> | undefined;
     let tooltip: HTMLDivElement | undefined;
     let closeWarning: (() => void) | undefined;
     let busy = false;
@@ -46,6 +50,9 @@ export default defineContentScript({
       tooltip = undefined;
       observer?.disconnect();
       if (timer) clearTimeout(timer);
+      if (expiryTimer) clearTimeout(expiryTimer);
+      if (positionFrame) cancelAnimationFrame(positionFrame);
+      positionFrame = 0;
       host?.remove();
       host = undefined;
       shadow = undefined;
@@ -56,7 +63,10 @@ export default defineContentScript({
       busy = false;
     }
     function ensureOverlay() {
-      if (shadow) return shadow;
+      if (shadow && host) {
+        if (!host.isConnected) document.documentElement.append(host);
+        return shadow;
+      }
       host = document.createElement('div');
       host.style.cssText =
         'all:initial!important;position:fixed!important;inset:0!important;z-index:2147483645!important;pointer-events:none!important;';
@@ -66,6 +76,8 @@ export default defineContentScript({
     }
     function draw() {
       if (!token) return;
+      for (const [origin, verdict] of flagged)
+        if (verdict.expiresAt <= Date.now()) flagged.delete(origin);
       const links = collectPageLinks(document, exclusions).filter((link) =>
         flagged.has(link.origin),
       );
@@ -89,6 +101,17 @@ export default defineContentScript({
           ensureOverlay().append(mark);
           marks.set(anchor, mark);
         }
+      }
+      positionMarks();
+    }
+    function positionMarks() {
+      positionFrame = 0;
+      for (const [anchor, mark] of marks) {
+        if (!anchor.isConnected) {
+          mark.remove();
+          marks.delete(anchor);
+          continue;
+        }
         const r = anchor.getBoundingClientRect();
         mark.style.left = `${r.left - 2}px`;
         mark.style.top = `${r.top - 2}px`;
@@ -96,6 +119,21 @@ export default defineContentScript({
         mark.style.height = `${r.height + 4}px`;
         mark.hidden = r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth;
       }
+    }
+    function schedulePosition() {
+      if (!positionFrame) positionFrame = requestAnimationFrame(positionMarks);
+    }
+    function expireFlags() {
+      if (expiryTimer) clearTimeout(expiryTimer);
+      if (!flagged.size) return;
+      const next = Math.min(...[...flagged.values()].map((value) => value.expiresAt));
+      expiryTimer = setTimeout(
+        () => {
+          draw();
+          expireFlags();
+        },
+        Math.max(1, next - Date.now()),
+      );
     }
     async function scan() {
       if (!token || busy) return;
@@ -125,10 +163,12 @@ export default defineContentScript({
         ) {
           for (const item of (response as { items: unknown[] }).items) {
             const verdict = flaggedVerdict(item);
-            if (verdict && origins.includes(verdict.origin)) flagged.set(verdict.origin, verdict);
+            if (verdict && origins.includes(verdict.origin))
+              flagged.set(verdict.origin, { ...verdict, expiresAt: Date.now() + 10 * 60 * 1000 });
           }
         }
         draw();
+        expireFlags();
       } catch {
         /* No verdict, never mark an unclassified link. */
       } finally {
@@ -140,7 +180,9 @@ export default defineContentScript({
       if (!anchor || !marks.has(anchor)) return;
       const parsed = normalizeOrigin(anchor.href);
       const verdict = parsed.ok ? flagged.get(parsed.origin) : undefined;
-      return verdict && destinationFor(anchor, verdict) ? { anchor, verdict } : undefined;
+      return verdict && verdict.expiresAt > Date.now() && destinationFor(anchor, verdict)
+        ? { anchor, verdict }
+        : undefined;
     }
     function hideTip() {
       tooltip?.remove();
@@ -192,6 +234,10 @@ export default defineContentScript({
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => void scan(), 350);
     }
+    browser.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && (LINK_SCAN_ENABLED in changes || LINK_SCAN_EXCLUSIONS in changes))
+        clear();
+    });
     const backgroundUrls = warningBackgroundUrls(
       browser.runtime.getURL('/'),
       browser.runtime.getManifest().background,
@@ -237,8 +283,8 @@ export default defineContentScript({
         attributes: true,
         attributeFilter: ['href', 'hidden', 'style', 'class'],
       });
-      window.addEventListener('scroll', draw, { capture: true, passive: true, signal });
-      window.addEventListener('resize', draw, { passive: true, signal });
+      window.addEventListener('scroll', schedulePosition, { capture: true, passive: true, signal });
+      window.addEventListener('resize', schedulePosition, { passive: true, signal });
       window.addEventListener('pagehide', clear, { once: true, signal });
       window.addEventListener('mouseover', showTip, { capture: true, signal });
       window.addEventListener('focusin', showTip, { capture: true, signal });

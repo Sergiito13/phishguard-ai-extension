@@ -1,0 +1,339 @@
+import process from 'node:process';
+import console from 'node:console';
+import { Buffer } from 'node:buffer';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+// A fresh test-only browser profile. NEVER attach to a user's existing browser.
+// This copy grants the existing OPTIONAL permissions for the synthetic fixture;
+// production output stays unmodified, and explicit consent is initially absent.
+const dir = mkdtempSync(join(tmpdir(), 'phishguard-links-'));
+const extension = join(dir, 'extension');
+const profile = join(dir, 'profile');
+const output = resolve(process.argv[2] ?? '.output/link-browser-validation');
+mkdirSync(output, { recursive: true });
+cpSync(resolve('.output/chrome-mv3'), extension, { recursive: true });
+const manifestPath = join(extension, 'manifest.json');
+const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+assert.equal(manifest.content_scripts, undefined);
+assert.ok(!manifest.permissions.includes('scripting'));
+manifest.permissions.push('tabs', 'scripting');
+manifest.optional_permissions = manifest.optional_permissions.filter(
+  (p) => !['tabs', 'scripting'].includes(p),
+);
+manifest.host_permissions.push(...manifest.optional_host_permissions);
+delete manifest.optional_host_permissions;
+writeFileSync(manifestPath, JSON.stringify(manifest));
+const base = 8010;
+const mail = `http://127.0.0.1:${base}`;
+const risk = `http://127.0.0.1:${base + 1}`;
+const safe = `http://127.0.0.1:${base + 2}`;
+const failureOrigin = `http://127.0.0.1:${base + 3}`;
+const calls = [];
+const servers = [];
+let child;
+const connections = [];
+const html = `<!doctype html><meta charset="utf-8"><title>Webmail fixture | PhishGuard AI</title><style>
+*{box-sizing:border-box}body{margin:0;font:15px system-ui;color:#172d32;background:#f4f7f8}header{background:#123b40;color:white;padding:19px 30px;font-weight:700;font-size:21px}header span{float:right;font-size:12px;font-weight:400;background:#30666c;padding:6px 12px;border-radius:20px}main{display:grid;grid-template-columns:220px 1fr;min-height:780px}aside{background:white;border-right:1px solid #dfe7ea;padding:28px 20px}aside div{padding:10px 12px;margin:6px 0;border-radius:9px}aside .active{background:#d9f0e9;color:#175a4b;font-weight:600}.panel{padding:34px 46px;max-width:980px}.label{font-size:12px;color:#577276;letter-spacing:1px;font-weight:700}article{background:white;border:1px solid #dfe7ea;border-radius:15px;padding:24px;margin-top:22px;box-shadow:0 4px 12px #20363808}h1{font-size:27px;margin:5px 0 15px}h2{font-size:20px;margin-top:8px}a{color:#17665f;font-weight:600;display:inline-block}p{line-height:1.55}.meta{color:#657b80;font-size:13px}.safe{margin-top:24px}.note{font-size:12px;color:#657b80}
+</style><header>Correo de prueba <span>ENTORNO SINTÉTICO · SIN DATOS REALES</span></header><main><aside><div class="active">Bandeja de entrada</div><div>Enviados</div><div>Borradores</div><div>Archivados</div></aside><div class="panel"><div class="label">BANDEJA DE ENTRADA / MENSAJE DE PRUEBA</div><h1>Revisión de enlaces</h1><article id="message"><div class="meta">Remitente ficticio · Hoy</div><h2>Aviso de revisión</h2><p>Este mensaje contiene un enlace de demostración que la API de prueba clasificará como posible riesgo.</p><p><a id="risk" href="${risk}/preview?sample=private-fixture#fragment">Consultar aviso de prueba</a></p><p class="safe">Enlace sin señales detectadas: <a id="safe" href="${safe}/welcome?fixture=1">Ayuda de la aplicación</a></p></article><p class="note">Las respuestas del modelo son ficticias y proceden de una API local de pruebas.</p></div></main>`;
+async function listen(port, handler) {
+  const server = createServer(handler);
+  await new Promise((ok, fail) => {
+    server.once('error', fail);
+    server.listen(port, '127.0.0.1', ok);
+  });
+  servers.push(server);
+}
+async function until(fn, timeout = 20000) {
+  const end = Date.now() + timeout;
+  let error;
+  while (Date.now() < end) {
+    try {
+      const value = await fn();
+      if (value) return value;
+    } catch (e) {
+      error = e;
+    }
+    await delay(150);
+  }
+  throw new Error('Timed out waiting for fixture state: ' + String(error ?? ''));
+}
+async function cdp(url) {
+  const ws = new globalThis.WebSocket(url);
+  connections.push(ws);
+  await new Promise((resolve, reject) => {
+    ws.addEventListener('open', resolve, { once: true });
+    ws.addEventListener('error', reject, { once: true });
+  });
+  let id = 0;
+  const requests = new Map();
+  ws.addEventListener('message', (e) => {
+    const m = JSON.parse(e.data);
+    const waiter = requests.get(m.id);
+    if (!waiter) return;
+    requests.delete(m.id);
+    if (m.error) waiter.reject(new Error(m.error.message));
+    else waiter.resolve(m.result);
+  });
+  return (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const ticket = ++id;
+      requests.set(ticket, { resolve, reject });
+      ws.send(JSON.stringify({ id: ticket, method, params }));
+    });
+}
+const evalJs = async (call, expression) => {
+  const result = await call('Runtime.evaluate', {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+  });
+  if (result.exceptionDetails)
+    throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+  return result.result.value;
+};
+function* nodes(node) {
+  yield node;
+  for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])]) yield* nodes(child);
+}
+const text = (tree, needle) => [...nodes(tree)].some((node) => node.nodeValue?.includes(needle));
+async function click(call, x, y) {
+  await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await call('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x,
+    y,
+    button: 'left',
+    clickCount: 1,
+  });
+  await call('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x,
+    y,
+    button: 'left',
+    clickCount: 1,
+  });
+}
+async function screenshot(call, name) {
+  const result = await call('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(output, name + '.png'), Buffer.from(result.data, 'base64'));
+}
+try {
+  // Refuse to replace an already-running API; EADDRINUSE is a clean failure.
+  await listen(8000, (req, res) => {
+    if (req.method !== 'POST' || req.url !== '/api/v1/analyze') {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    let body = '';
+    req.on('data', (c) => {
+      body += c;
+    });
+    req.on('end', () => {
+      let value;
+      try {
+        value = JSON.parse(body).url;
+      } catch {
+        res.writeHead(400);
+        res.end();
+        return;
+      }
+      calls.push(value);
+      if (value === failureOrigin + '/') {
+        res.writeHead(503);
+        res.end();
+        return;
+      }
+      const flagged = value === risk + '/';
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          url: value,
+          prediction: flagged ? 'potential_phishing' : 'not_flagged',
+          phishing_score: flagged ? 0.9 : 0.1,
+          threshold: 0.5,
+          model_version: 'synthetic-fixture',
+          calibrated: false,
+          features_analyzed: 1,
+        }),
+      );
+    });
+  });
+  await listen(base, (req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(
+      req.url?.startsWith('/empty')
+        ? '<title>Empty fixture</title><p>No links</p>'
+        : req.url?.startsWith('/failure')
+          ? `<title>Unavailable API fixture</title><a href="${failureOrigin}/test?x=private">Test unavailable</a>`
+          : html,
+    );
+  });
+  for (const port of [base + 1, base + 2])
+    await listen(port, (_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('Synthetic destination. No real data.');
+    });
+  const executable =
+    process.env.PHISHGUARD_CHROMIUM ??
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+  assert.ok(
+    existsSync(executable),
+    'Set PHISHGUARD_CHROMIUM to a test-capable Chromium executable',
+  );
+  child = spawn(
+    executable,
+    [
+      `--user-data-dir=${profile}`,
+      `--disable-extensions-except=${extension}`,
+      `--load-extension=${extension}`,
+      '--headless=new',
+      '--remote-debugging-port=0',
+      '--disable-background-networking',
+      '--disable-sync',
+      '--disable-default-apps',
+      '--no-first-run',
+      '--disable-component-update',
+      '--window-size=1280,900',
+      mail,
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
+  );
+  let stderr = '';
+  child.stderr.on('data', (v) => {
+    stderr += v;
+  });
+  const debugFile = join(profile, 'DevToolsActivePort');
+  await until(() => existsSync(debugFile));
+  const port = readFileSync(debugFile, 'utf8').split(/\r?\n/)[0];
+  const targets = () =>
+    globalThis.fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json());
+  const target = await until(async () =>
+    (await targets()).find((x) => x.type === 'page' && x.url.startsWith(mail)),
+  );
+  const page = await cdp(target.webSocketDebuggerUrl);
+  await page('Page.enable');
+  await page('DOM.enable');
+  const tree = async () => (await page('DOM.getDocument', { depth: -1, pierce: true })).root;
+  const rect = await until(() =>
+    evalJs(
+      page,
+      `JSON.stringify(document.querySelector('#risk').getBoundingClientRect().toJSON())`,
+    ),
+  );
+  await delay(500);
+  assert.deepEqual(calls, [], 'Disabled by default');
+  const bg = await until(async () => {
+    for (const candidate of (await targets()).filter(
+      (x) => x.type === 'service_worker' && x.url.endsWith('/background.js'),
+    )) {
+      const call = await cdp(candidate.webSocketDebuggerUrl);
+      if ((await evalJs(call, 'chrome.runtime?.getManifest?.()?.name ?? null')) === manifest.name)
+        return call;
+    }
+  }, 12000).catch((e) => {
+    throw new Error(
+      'PhishGuard worker unavailable in isolated browser: ' + e.message + '\n' + stderr.slice(-900),
+    );
+  });
+  await evalJs(
+    bg,
+    `chrome.storage.local.set({'phishguard:pageLinkScanEnabled':true,'phishguard:interfaceLanguage':'es'})`,
+  );
+  await until(async () => calls.length === 2 && text(await tree(), 'Riesgo'));
+  assert.deepEqual(new Set(calls), new Set([risk + '/', safe + '/']));
+  assert.equal(
+    await evalJs(
+      page,
+      `JSON.stringify(document.querySelector('#risk').getBoundingClientRect().toJSON())`,
+    ),
+    rect,
+    'No layout shift',
+  );
+  await screenshot(page, 'webmail-marcado');
+  const r = JSON.parse(rect);
+  await page('Input.dispatchMouseEvent', {
+    type: 'mouseMoved',
+    x: r.x + r.width / 2,
+    y: r.y + r.height / 2,
+  });
+  await until(async () => text(await tree(), 'posible phishing'));
+  await screenshot(page, 'webmail-tooltip');
+  await click(page, r.x + r.width / 2, r.y + r.height / 2);
+  await until(async () =>
+    [...nodes(await tree())].some((n) => n.attributes?.includes('alertdialog')),
+  );
+  assert.ok((await evalJs(page, 'location.origin')) === mail);
+  await screenshot(page, 'webmail-confirmacion');
+  await page('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: 'Escape',
+    code: 'Escape',
+    windowsVirtualKeyCode: 27,
+  });
+  await page('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'Escape',
+    code: 'Escape',
+    windowsVirtualKeyCode: 27,
+  });
+  await until(
+    async () => ![...nodes(await tree())].some((n) => n.attributes?.includes('alertdialog')),
+  );
+  assert.equal(await evalJs(page, 'location.origin'), mail);
+  await click(page, r.x + r.width / 2, r.y + r.height / 2);
+  await until(async () => text(await tree(), 'Continuar al sitio'));
+  const root = await tree();
+  const button = [...nodes(root)].find(
+    (n) => n.nodeName === 'BUTTON' && n.children?.some((c) => c.nodeValue === 'Continuar al sitio'),
+  );
+  assert.ok(button);
+  const quad = (await page('DOM.getBoxModel', { nodeId: button.nodeId })).model.content;
+  await click(page, (quad[0] + quad[2]) / 2, (quad[1] + quad[5]) / 2);
+  await until(async () => (await evalJs(page, 'location.origin')) === risk);
+  // Navigation retains the original link locally; the API saw only normalized origins.
+  assert.ok((await evalJs(page, 'location.href')).includes('sample=private-fixture#fragment'));
+  await evalJs(bg, `chrome.storage.local.set({'phishguard:pageLinkScanExclusions':['${mail}']})`);
+  await page('Page.navigate', { url: mail });
+  await delay(800);
+  assert.equal(calls.length, 2, 'Excluded page sent no requests');
+  assert.equal(text(await tree(), 'Riesgo'), false);
+  await evalJs(bg, `chrome.storage.local.set({'phishguard:pageLinkScanExclusions':[]})`);
+  await page('Page.navigate', { url: mail + '/empty' });
+  await delay(800);
+  assert.equal(calls.length, 2, 'Empty page sent no requests');
+  await page('Page.navigate', { url: mail + '/failure' });
+  await until(() => calls.includes(failureOrigin + '/'));
+  await delay(300);
+  assert.equal(text(await tree(), 'Riesgo'), false, 'Unavailable API did not invent a verdict');
+  await evalJs(bg, `chrome.storage.local.set({'phishguard:pageLinkScanEnabled':false})`);
+  writeFileSync(
+    join(output, 'result.json'),
+    JSON.stringify(
+      {
+        passed: true,
+        requests: calls,
+        productionManifestUntouched: true,
+        isolatedTestProfile: true,
+      },
+      null,
+      2,
+    ),
+  );
+  console.log(
+    'PASS: consent, batch privacy, non-invasive badge, tooltip, cancel, actual confirmed navigation and exclusions.',
+  );
+} finally {
+  for (const socket of connections) socket.close();
+  if (child && !child.killed) child.kill();
+  for (const server of servers) {
+    server.closeAllConnections();
+    server.close();
+  }
+}

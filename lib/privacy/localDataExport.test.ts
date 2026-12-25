@@ -1,3 +1,4 @@
+import { LINK_SCAN_ENABLED, LINK_SCAN_EXCLUSIONS } from '../preferences/linkScanPreferences';
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { buildLocalDataExport, exportLocalData, type LocalExportIO } from './localDataExport';
@@ -12,6 +13,7 @@ const now = Date.UTC(2026, 11, 22, 8);
 const context = { tabId: 7, windowId: 4 };
 const regularTab = { id: 7, windowId: 4, active: true, incognito: false };
 const keys = [
+  LINK_SCAN_ENABLED, LINK_SCAN_EXCLUSIONS,
   AUTO_ANALYZE_ON_OPEN_KEY, BACKGROUND_ANALYSIS_ENABLED_KEY,
   THREAT_NOTIFICATIONS_ENABLED_KEY, IN_PAGE_WARNINGS_ENABLED_KEY,
 ];
@@ -20,6 +22,8 @@ const stored = {
   [BACKGROUND_ANALYSIS_ENABLED_KEY]: false,
   [THREAT_NOTIFICATIONS_ENABLED_KEY]: true,
   [IN_PAGE_WARNINGS_ENABLED_KEY]: false,
+  [LINK_SCAN_ENABLED]: true,
+  [LINK_SCAN_EXCLUSIONS]: ['https://excluded.test/path?token=SECRET'],
   unrelated: 'DO-NOT-EXPORT',
 };
 function entry(origin = 'https://fixture.example.test', checkedAt = now) {
@@ -68,6 +72,7 @@ describe('PRIV-008 schema and minimization', () => {
       preferences: {
         autoAnalyzeOnOpen: true, backgroundAnalysisEnabled: false,
         threatNotificationsEnabled: true, inPageWarningsEnabled: false,
+        pageLinkScanEnabled: true, pageLinkScanExclusions: ['https://excluded.test'],
         interfaceLanguage: 'es', historyEnabled: true, historyRetentionDays: 0,
       },
       history: [{ origin: 'https://fixture.example.test', checkedAt: now, prediction: 'not_flagged', score: 0.1 }],
@@ -79,6 +84,7 @@ describe('PRIV-008 schema and minimization', () => {
     assert.deepEqual(data.preferences, {
       autoAnalyzeOnOpen: false, backgroundAnalysisEnabled: false,
       threatNotificationsEnabled: false, inPageWarningsEnabled: false,
+      pageLinkScanEnabled: false, pageLinkScanExclusions: [],
       interfaceLanguage: null, historyEnabled: false, historyRetentionDays: 0,
     });
     assert.deepEqual(data.history, []);

@@ -33,6 +33,7 @@ export function installLinkBackground(
   capture: () => number | undefined,
   current: (ticket: number | undefined) => boolean,
 ) {
+  if (browser.extension.inIncognitoContext) return () => undefined;
   const sessions = new Map<number, Session>();
   const generation = new Map<number, number>();
   let revision = 0;
@@ -95,7 +96,7 @@ export function installLinkBackground(
     }
   }
   async function start(tabId: number) {
-    if (sessions.has(tabId) || generation.has(tabId)) return;
+    if (sessions.has(tabId) || generation.has(tabId) || generation.size >= MAX_SESSIONS) return;
     const id = ++revision;
     generation.set(tabId, id);
     try {
@@ -197,12 +198,13 @@ export function installLinkBackground(
           .filter((origin) => !prefs.exclusions.includes(origin) && !session.seen.has(origin))
           .slice(0, MAX_PAGE_ORIGINS - session.seen.size);
         origins.forEach((origin) => session.seen.add(origin));
-        return await analyzeLinkBatch(
+        const reply = await analyzeLinkBatch(
           origins,
           (origin, signal) => coordinator.analyze(origin, { signal }),
           session.controller.signal,
           () => stillCurrent(tabId, session, ticket),
         );
+        return (await stillCurrent(tabId, session, ticket)) ? reply : unavailable;
       } catch {
         return unavailable;
       } finally {
