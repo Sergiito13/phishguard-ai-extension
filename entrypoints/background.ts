@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { installLinkBackground } from '../lib/links/linkBackground';
 
 import { createAnalysisClient } from '../lib/api/analysis';
 import { toAnalysisErrorReply } from '../lib/api/errorClassification';
@@ -79,11 +80,19 @@ export default defineBackground(() => {
   const notifiedOrigins = new Map<string, number>();
   const notifyingOrigins = new Set<string>();
   const lifecycle = new AnalysisLifecycle();
+  let stopLinkScan: () => void = () => undefined;
   const cacheControl = new RegularCacheControl(() => {
+    stopLinkScan();
     lifecycle.cancelAll();
     coordinator.cancelAll();
     return cache.clearForPrivacy();
   });
+  stopLinkScan = installLinkBackground(
+    new AnalysisCoordinator(cache, regular),
+    prepareCache,
+    () => cacheControl.capture(),
+    (ticket) => cacheControl.isCurrent(ticket),
+  );
   const badgeTabIds = new Set<number>();
   const activeWarnings = new WarningRegistry();
   const dismissedOnTab = new Map<number, string>();
@@ -117,7 +126,7 @@ export default defineBackground(() => {
         await action.setBadgeBackgroundColor({ tabId, color: '#D74B60' });
         await action.setTitle({
           tabId,
-          title: `PhishGuard AI â€” posible phishing (experimental): ${hostname ?? ''}`,
+          title: `PhishGuard AI ├óÔé¼ÔÇØ posible phishing (experimental): ${hostname ?? ''}`,
         });
       } else {
         badgeTabIds.delete(tabId);

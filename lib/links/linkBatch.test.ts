@@ -80,7 +80,7 @@ describe('page link queue', () => {
     await batch();
     await batch();
     expect(analyzer).toHaveBeenCalledTimes(1);
-    expect(analyzer.mock.calls[0][0]).toBe('https://example.test/');
+    expect(analyzer.mock.calls[0]?.[0]).toBe('https://example.test/');
   });
   it('stops at API failure and never invents verdicts', async () => {
     const analyze = vi.fn(async () => {
