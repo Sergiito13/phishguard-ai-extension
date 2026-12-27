@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { collectPageLinks, flaggedVerdict } from './linkDom';
+import { collectPageLinks, destinationVerdict, flaggedVerdict } from './linkDom';
 import { confirmDestination, destinationFor, linkReason } from './linkWarning';
 import { MAX_PAGE_ORIGINS } from './linkBatch';
 
@@ -74,5 +74,32 @@ describe('defensive page-link view', () => {
     expect(linkReason(verdict, 'es')).toContain('90');
     expect(linkReason(verdict, 'es')).toContain('phishing');
     expect(linkReason(verdict, 'en')).toContain('threshold');
+  });
+
+  it('keeps observations per anchor even when the origin is shared', () => {
+    const clean = Object.assign(anchor('https://example.test/one'), { innerText: 'Help' });
+    const misleading = Object.assign(anchor('https://example.test/two?secret=1'), {
+      innerText: 'https://other.test',
+    });
+    expect(destinationVerdict({ anchor: clean, origin: 'https://example.test' })).toBeUndefined();
+    const local = destinationVerdict({ anchor: misleading, origin: 'https://example.test' });
+    expect(local).toEqual({ origin: 'https://example.test', signals: ['textMismatch'] });
+    expect(local?.score).toBeUndefined();
+    expect(linkReason(local!, 'es')).toContain('no coincide');
+    expect(linkReason(local!, 'en')).toContain('differs');
+    const combined = destinationVerdict(
+      { anchor: misleading, origin: 'https://example.test' },
+      {
+        origin: 'https://example.test',
+        score: 0.9,
+        threshold: 0.5,
+      },
+    );
+    expect(linkReason(combined!, 'en')).toContain('threshold');
+    expect(linkReason(combined!, 'en')).toContain('differs');
+    misleading.href = 'https://other.test';
+    expect(
+      destinationVerdict({ anchor: misleading, origin: 'https://example.test' }),
+    ).toBeUndefined();
   });
 });

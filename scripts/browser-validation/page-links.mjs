@@ -41,6 +41,17 @@ const connections = [];
 const html = `<!doctype html><meta charset="utf-8"><title>Webmail fixture | PhishGuard AI</title><style>
 *{box-sizing:border-box}body{margin:0;font:15px system-ui;color:#172d32;background:#f4f7f8}header{background:#123b40;color:white;padding:19px 30px;font-weight:700;font-size:21px}header span{float:right;font-size:12px;font-weight:400;background:#30666c;padding:6px 12px;border-radius:20px}main{display:grid;grid-template-columns:220px 1fr;min-height:780px}aside{background:white;border-right:1px solid #dfe7ea;padding:28px 20px}aside div{padding:10px 12px;margin:6px 0;border-radius:9px}aside .active{background:#d9f0e9;color:#175a4b;font-weight:600}.panel{padding:34px 46px;max-width:980px}.label{font-size:12px;color:#577276;letter-spacing:1px;font-weight:700}article{background:white;border:1px solid #dfe7ea;border-radius:15px;padding:24px;margin-top:22px;box-shadow:0 4px 12px #20363808}h1{font-size:27px;margin:5px 0 15px}h2{font-size:20px;margin-top:8px}a{color:#17665f;font-weight:600;display:inline-block}p{line-height:1.55}.meta{color:#657b80;font-size:13px}.safe{margin-top:24px}.note{font-size:12px;color:#657b80}
 </style><header>Correo de prueba <span>ENTORNO SINTÉTICO · SIN DATOS REALES</span></header><main><aside><div class="active">Bandeja de entrada</div><div>Enviados</div><div>Borradores</div><div>Archivados</div></aside><div class="panel"><div class="label">BANDEJA DE ENTRADA / MENSAJE DE PRUEBA</div><h1>Revisión de enlaces</h1><article id="message"><div class="meta">Remitente ficticio · Hoy</div><h2>Aviso de revisión</h2><p>Este mensaje contiene un enlace de demostración que la API de prueba clasificará como posible riesgo.</p><p><a id="risk" href="${risk}/preview?sample=private-fixture#fragment">Consultar aviso de prueba</a></p><p class="safe">Enlace sin señales detectadas: <a id="safe" href="${safe}/welcome?fixture=1">Ayuda de la aplicación</a></p></article><p class="note">Las respuestas del modelo son ficticias y proceden de una API local de pruebas.</p></div></main>`;
+const intelligenceHtml = `<!doctype html><meta charset="utf-8"><meta http-equiv="x-dns-prefetch-control" content="off"><title>Webmail fixture | PhishGuard AI</title>
+<style>body{margin:0;background:#f4f7f8;color:#172d32;font:15px system-ui}header{background:#123b40;color:white;padding:20px 36px;font-weight:700;font-size:21px}main{margin:24px auto;width:850px;background:white;border:1px solid #dfe7ea;border-radius:16px;padding:24px 60px}h2{margin:0 0 16px}p{margin:24px 0;min-height:44px}a{color:#17665f;font-weight:600;display:inline-block}small{color:#657b80}</style>
+<header>Correo de prueba · PhishGuard AI</header><main><h2>Inteligencia de destino</h2><small>Enlaces sintéticos. Ningún destino se visita.</small>
+<p>Texto y destino: <a id="mismatch" href="${risk}/private?secret=1#fragment">https://example.test</a></p>
+<p>Marca declarada: <a id="brand" href="${safe}/private">PayPal</a></p>
+<p>Dominio parecido: <a id="imitation" href="https://pay-pal.test/private">Consultar</a></p>
+<p>Dominio internacional: <a id="idn" href="https://xn--bcher-kva.test/private">Ver información</a></p>
+<p>Destino oculto: <a id="shortener" href="https://bit.ly/fixture-only">Leer aviso</a></p>
+<p>Sin señales: <a id="clean" href="${safe}/welcome">Ayuda</a></p>
+<p>Alojamiento compartido: <a id="hosting" href="https://sites.google.com/view/private">Página compartida</a></p>
+</main>`;
 async function listen(port, handler) {
   const server = createServer(handler);
   await new Promise((ok, fail) => {
@@ -170,9 +181,11 @@ try {
     res.end(
       req.url?.startsWith('/empty')
         ? '<title>Empty fixture</title><p>No links</p>'
-        : req.url?.startsWith('/failure')
-          ? `<title>Unavailable API fixture</title><a href="${failureOrigin}/test?x=private">Test unavailable</a>`
-          : html,
+        : req.url?.startsWith('/intelligence')
+          ? intelligenceHtml
+          : req.url?.startsWith('/failure')
+            ? `<title>Unavailable API fixture</title><a href="${failureOrigin}/test?x=private">Test unavailable</a>`
+            : html,
     );
   });
   for (const port of [base + 1, base + 2])
@@ -322,6 +335,58 @@ try {
     false,
     'Unavailable API did not invent a verdict',
   );
+  // No external destination is visited: the browser remains on the synthetic webmail.
+  await page('Page.navigate', { url: mail + '/intelligence' });
+  await until(
+    async () =>
+      [...nodes(await tree())].filter((n) => n.attributes?.includes('data-phishguard-seal'))
+        .length === 5,
+  );
+  await screenshot(page, 'destinos-overview');
+  for (const [id, reason] of [
+    ['mismatch', 'no coincide'],
+    ['brand', 'Marca conocida'],
+    ['imitation', 'imitar una marca'],
+    ['idn', 'caracteres internacionalizados'],
+    ['shortener', 'destino final'],
+  ]) {
+    const rect = await evalJs(
+      page,
+      `document.querySelector('#${id}').getBoundingClientRect().toJSON()`,
+    );
+    await page('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: rect.x + rect.width / 2,
+      y: rect.y + rect.height / 2,
+    });
+    await until(async () => text(await tree(), reason));
+    await screenshot(page, 'destino-' + id);
+  }
+  const short = await evalJs(
+    page,
+    "document.querySelector('#shortener').getBoundingClientRect().toJSON()",
+  );
+  await click(page, short.x + short.width / 2, short.y + short.height / 2);
+  await until(async () => text(await tree(), 'Destino que requiere revisión'));
+  assert.equal(await evalJs(page, 'location.origin'), mail);
+  await screenshot(page, 'destinos-pausa-local');
+  await page('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: 'Escape',
+    code: 'Escape',
+    windowsVirtualKeyCode: 27,
+  });
+  await page('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'Escape',
+    code: 'Escape',
+    windowsVirtualKeyCode: 27,
+  });
+  assert.ok(
+    calls.every((value) => value === new globalThis.URL(value).origin + '/'),
+    'Only normalized origins were sent',
+  );
+
   await evalJs(bg, `chrome.storage.local.set({'phishguard:pageLinkScanEnabled':false})`);
   writeFileSync(
     join(output, 'result.json'),

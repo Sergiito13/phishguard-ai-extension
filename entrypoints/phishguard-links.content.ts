@@ -10,7 +10,7 @@ import {
 } from '../lib/links/linkWarning';
 import { normalizeOrigin } from '../lib/analysis/normalizeOrigin';
 import { isWarningSender, warningBackgroundUrls } from '../lib/analysis/warningMessages';
-import { collectPageLinks, flaggedVerdict } from '../lib/links/linkDom';
+import { collectPageLinks, destinationVerdict, flaggedVerdict } from '../lib/links/linkDom';
 import {
   LINK_BATCH_REQUEST,
   LINK_START,
@@ -44,6 +44,7 @@ export default defineContentScript({
     let busy = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const marks = new Map<HTMLAnchorElement, HTMLDivElement>();
+    const localMarks = new Map<HTMLAnchorElement, boolean>();
     function clear() {
       lifecycle?.abort();
       closeWarning?.();
@@ -58,6 +59,7 @@ export default defineContentScript({
       host = undefined;
       shadow = undefined;
       marks.clear();
+      localMarks.clear();
       seen.clear();
       flagged.clear();
       token = '';
@@ -79,24 +81,32 @@ export default defineContentScript({
       if (!token) return;
       for (const [origin, verdict] of flagged)
         if (verdict.expiresAt <= Date.now()) flagged.delete(origin);
-      const links = collectPageLinks(document, exclusions).filter((link) =>
-        flagged.has(link.origin),
-      );
+      const links = collectPageLinks(document, exclusions)
+        .filter((link) => seen.has(link.origin))
+        .flatMap((link) => {
+          const verdict = destinationVerdict(link, flagged.get(link.origin));
+          return verdict ? [{ anchor: link.anchor, verdict }] : [];
+        });
       const keep = new Set(links.map((link) => link.anchor));
       for (const [anchor, mark] of marks)
         if (!keep.has(anchor)) {
           mark.remove();
           marks.delete(anchor);
+          localMarks.delete(anchor);
         }
-      for (const { anchor } of links) {
+      for (const { anchor, verdict } of links) {
         let mark = marks.get(anchor);
         if (!mark) {
           mark = document.createElement('div');
           mark.style.cssText =
             'position:absolute;box-sizing:border-box;pointer-events:none;border-bottom:2px dashed #e77984;';
-          mark.append(linkBadge(language));
+          mark.append(linkBadge(language, verdict.score === undefined));
+          localMarks.set(anchor, verdict.score === undefined);
           ensureOverlay().append(mark);
           marks.set(anchor, mark);
+        } else if (localMarks.get(anchor) !== (verdict.score === undefined)) {
+          mark.replaceChildren(linkBadge(language, verdict.score === undefined));
+          localMarks.set(anchor, verdict.score === undefined);
         }
       }
       positionMarks();
@@ -107,6 +117,7 @@ export default defineContentScript({
         if (!anchor.isConnected) {
           mark.remove();
           marks.delete(anchor);
+          localMarks.delete(anchor);
           continue;
         }
         const r = anchor.getBoundingClientRect();
@@ -147,6 +158,7 @@ export default defineContentScript({
       }
       busy = true;
       origins.forEach((origin) => seen.add(origin));
+      draw();
       try {
         const response: unknown = await browser.runtime.sendMessage({
           type: LINK_BATCH_REQUEST,
@@ -169,7 +181,7 @@ export default defineContentScript({
         draw();
         expireFlags();
       } catch {
-        /* No verdict, never mark an unclassified link. */
+        /* Keep local cautions, never invent a model verdict. */
       } finally {
         if (token === before) busy = false;
       }
@@ -178,10 +190,13 @@ export default defineContentScript({
       const anchor = eventAnchor(event);
       if (!anchor || !marks.has(anchor)) return;
       const parsed = normalizeOrigin(anchor.href);
-      const verdict = parsed.ok ? flagged.get(parsed.origin) : undefined;
-      return verdict && verdict.expiresAt > Date.now() && destinationFor(anchor, verdict)
-        ? { anchor, verdict }
-        : undefined;
+      if (!parsed.ok || exclusions.includes(parsed.origin) || !seen.has(parsed.origin)) return;
+      const model = flagged.get(parsed.origin);
+      const verdict = destinationVerdict(
+        { anchor, origin: parsed.origin },
+        model && model.expiresAt > Date.now() ? model : undefined,
+      );
+      return verdict && destinationFor(anchor, verdict) ? { anchor, verdict } : undefined;
     }
     function hideTip() {
       tooltip?.remove();
@@ -282,6 +297,7 @@ export default defineContentScript({
       });
       observer.observe(document.documentElement, {
         childList: true,
+        characterData: true,
         subtree: true,
         attributes: true,
         attributeFilter: ['href', 'hidden', 'style', 'class'],
