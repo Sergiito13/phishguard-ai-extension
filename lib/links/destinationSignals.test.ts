@@ -24,6 +24,9 @@ describe('local link destination observations', () => {
     expect(inspectDestination('https://xn--bcher-kva.test', 'Example')).toContain(
       'internationalDomain',
     );
+    expect(inspectDestination('https://google.com/url?private=1', 'Example')).toContain(
+      'hiddenDestination',
+    );
     expect(inspectDestination('https://bit.ly/example?private=1', 'Example')).toContain(
       'hiddenDestination',
     );

@@ -167,7 +167,7 @@ export function positionLinkBadge(
   const caption = badge.lastElementChild as HTMLElement;
   const width = icon.offsetWidth;
   const height = icon.offsetHeight;
-  const onLeft = rect.left >= width + 8;
+  const onLeft = rect.right + width + 8 > viewportWidth && rect.left >= width + 8;
   const x = onLeft ? -width - 7 : rect.width + 7;
   icon.style.left =
     Math.max(4 - rect.left, Math.min(x, viewportWidth - rect.left - width - 4)) + 'px';
