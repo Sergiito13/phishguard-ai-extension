@@ -173,7 +173,7 @@ export function positionLinkBadge(
   icon.style.top =
     Math.max(
       4 - rect.top,
-      Math.min((rect.height - height) / 2 + 5, viewportHeight - rect.top - height - 4),
+      Math.min((rect.height - height) / 2 - 5, viewportHeight - rect.top - height - 4),
     ) + 'px';
   caption.style.left =
     Math.max(4 - rect.left, Math.min(0, viewportWidth - rect.left - caption.offsetWidth - 4)) +
