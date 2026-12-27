@@ -1,13 +1,12 @@
+import type { DestinationSignal } from './destinationSignals';
 import { normalizeOrigin } from '../analysis/normalizeOrigin';
 import logoMarkup from '../../public/brand/phishguard-logo-dark.svg?raw';
 import { inPageAlert as esAlert, linkScan as es } from '../../i18n/locales/es.json';
 import { inPageAlert as enAlert, linkScan as en } from '../../i18n/locales/en.json';
 
-export interface LinkVerdict {
-  origin: string;
-  score: number;
-  threshold: number;
-}
+export type LinkVerdict = { origin: string; signals?: readonly DestinationSignal[] } & (
+  { score: number; threshold: number } | { score?: undefined; threshold?: undefined }
+);
 export function strings(language: string) {
   return language.startsWith('es') ? { alert: esAlert, link: es } : { alert: enAlert, link: en };
 }
@@ -15,9 +14,15 @@ export function linkReason(verdict: LinkVerdict, language: string) {
   const { link } = strings(language);
   const locale = language.startsWith('es') ? 'es-ES' : 'en-GB';
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
-  return link.reason
-    .replace('{{score}}', percent.format(verdict.score))
-    .replace('{{threshold}}', percent.format(verdict.threshold));
+  const reasons = (verdict.signals ?? []).map((signal) => link.signals[signal]);
+  if (verdict.score !== undefined)
+    reasons.unshift(
+      link.reason
+        .replace('{{score}}', percent.format(verdict.score))
+        .replace('{{threshold}}', percent.format(verdict.threshold)),
+    );
+  else reasons.unshift(link.localOnly);
+  return reasons.join(' ');
 }
 export function destinationFor(
   anchor: HTMLAnchorElement,
@@ -120,7 +125,7 @@ function waveShape(paths: readonly [string, string, string?][], viewBox: string)
  * Compact protection seal: the mark is drawn over the page, without adding
  * elements to the original link or changing its layout.
  */
-export function linkBadge(language: string): HTMLSpanElement {
+export function linkBadge(language: string, localOnly = false): HTMLSpanElement {
   const badge = document.createElement('span');
   badge.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
   badge.setAttribute('data-phishguard-seal', '');
@@ -142,7 +147,12 @@ export function linkBadge(language: string): HTMLSpanElement {
   const brand = document.createElement('span');
   brand.textContent = '· PhishGuard AI';
   brand.style.cssText = 'font-weight:500;color:#56706b;';
-  caption.append(document.createTextNode(strings(language).link.badge), brand);
+  caption.append(
+    document.createTextNode(
+      localOnly ? strings(language).link.localBadge : strings(language).link.badge,
+    ),
+    brand,
+  );
   badge.append(icon, caption);
   return badge;
 }
@@ -206,16 +216,30 @@ export function linkResultCard(verdict: LinkVerdict, language: string): HTMLElem
     ';';
   const copy = document.createElement('div');
   const title = document.createElement('div');
-  title.textContent = alert.title;
+  title.textContent = verdict.score === undefined ? link.localTitle : alert.title;
   title.style.cssText = 'font-weight:650;font-size:14px;line-height:1.3;color:#f17c84;';
   const reason = document.createElement('div');
-  reason.textContent = alert.description;
+  reason.textContent = verdict.score === undefined ? link.localOnly : alert.description;
   reason.style.cssText = 'color:#a0b9b3;font-size:11px;margin:4px 0;';
   const experimental = document.createElement('div');
-  experimental.textContent = link.classification;
+  experimental.textContent =
+    verdict.score === undefined ? link.localClassification : link.classification;
   experimental.style.cssText = 'color:#f17c84;font-size:10px;';
   copy.append(title, reason, experimental);
   banner.append(warningIcon(35), copy);
+  card.append(header, domain, banner);
+  if (verdict.signals?.length) {
+    const list = document.createElement('ul');
+    list.style.cssText =
+      'margin:0;padding:0 0 0 16px;color:#dcece8;font-size:11px;display:grid;gap:4px;';
+    for (const signal of verdict.signals) {
+      const item = document.createElement('li');
+      item.textContent = link.signals[signal];
+      list.append(item);
+    }
+    card.append(list);
+  }
+  if (verdict.score === undefined) return card;
   const overview = document.createElement('div');
   overview.style.cssText = 'display:flex;align-items:center;gap:14px;padding:2px 6px;';
   const ring = document.createElement('div');
@@ -244,7 +268,7 @@ export function linkResultCard(verdict: LinkVerdict, language: string): HTMLElem
   threshold.textContent = alert.threshold + ': ' + number.format(verdict.threshold);
   facts.append(score, threshold, document.createTextNode(alert.disclaimer));
   overview.append(ring, facts);
-  card.append(header, domain, banner, overview);
+  card.append(overview);
   return card;
 }
 
@@ -266,7 +290,7 @@ export function showLinkWarning(
   const panel = linkResultCard(verdict, language);
   panel.setAttribute('role', 'alertdialog');
   panel.setAttribute('aria-modal', 'true');
-  panel.setAttribute('aria-label', alert.title);
+  panel.setAttribute('aria-label', verdict.score === undefined ? link.localTitle : alert.title);
   panel.style.cssText += 'width:min(380px,100%);max-height:calc(100vh - 32px);overflow:auto;';
   const advice = document.createElement('p');
   advice.textContent = alert.advice;
@@ -277,7 +301,7 @@ export function showLinkWarning(
     dangerBorder +
     ';padding:10px;border-radius:12px;color:#a0b9b3;font-size:11px;';
   const note = document.createElement('p');
-  note.textContent = alert.experimental;
+  note.textContent = verdict.score === undefined ? link.localOnly : alert.experimental;
   note.style.cssText = 'color:#a0b9b3;font-size:10px;margin:0;';
   const actions = document.createElement('div');
   actions.style.cssText = 'display:flex;gap:12px;justify-content:space-between;margin-top:4px';

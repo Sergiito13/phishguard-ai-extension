@@ -11,7 +11,10 @@ export type DestinationSignal =
 
 const brands = [
   { name: 'google', domains: ['google.com', 'google.es'] },
-  { name: 'microsoft', domains: ['microsoft.com', 'microsoftonline.com', 'live.com', 'office.com'] },
+  {
+    name: 'microsoft',
+    domains: ['microsoft.com', 'microsoftonline.com', 'live.com', 'office.com'],
+  },
   { name: 'paypal', domains: ['paypal.com', 'paypal.es'] },
   { name: 'apple', domains: ['apple.com', 'icloud.com'] },
   { name: 'amazon', domains: ['amazon.com', 'amazon.es', 'amazon.co.uk'] },
@@ -65,7 +68,9 @@ export function inspectDestination(href: string, visibleText: string): Destinati
     if (brand.domains.some((domain) => within(host, domain))) continue;
     if (brandText === brand.name) signals.add('brandMismatch');
     if (
-      brand.domains.some((domain) => host.startsWith(domain + '.') || host.includes('.' + domain + '.')) ||
+      brand.domains.some(
+        (domain) => host.startsWith(domain + '.') || host.includes('.' + domain + '.'),
+      ) ||
       labels.slice(0, -1).some((label) => {
         const compact = label.replace(/-/g, '');
         return compact === brand.name || nearBrand(compact, brand.name);
@@ -74,7 +79,11 @@ export function inspectDestination(href: string, visibleText: string): Destinati
       signals.add('brandImitation');
   }
   if (labels.some((label) => label.startsWith('xn--'))) signals.add('internationalDomain');
-  if (shorteners.some((domain) => within(host, domain))) signals.add('hiddenDestination');
+  if (
+    shorteners.some((domain) => within(host, domain)) ||
+    (within(host, 'google.com') && new URL(href).pathname === '/url')
+  )
+    signals.add('hiddenDestination');
   if (sharedHosts.some((domain) => within(host, domain))) signals.add('sharedHosting');
   return [...signals];
 }

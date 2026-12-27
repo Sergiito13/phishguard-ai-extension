@@ -1,5 +1,6 @@
 import { normalizeOrigin } from '../analysis/normalizeOrigin';
 import type { LinkVerdict } from './linkWarning';
+import { hasLocalWarning, inspectDestination } from './destinationSignals';
 import { MAX_PAGE_LINKS, MAX_PAGE_ORIGINS } from './linkBatch';
 
 export interface PageLink {
@@ -42,6 +43,14 @@ export function collectPageLinks(
     result.push({ anchor, origin: parsed.origin });
   }
   return result;
+}
+/** Per-anchor observation; model results remain cached by origin, not link text. */
+export function destinationVerdict(link: PageLink, model?: LinkVerdict): LinkVerdict | undefined {
+  const parsed = normalizeOrigin(link.anchor.href);
+  if (!parsed.ok || parsed.origin !== link.origin) return;
+  const signals = inspectDestination(link.anchor.href, link.anchor.innerText ?? '');
+  if (model) return { ...model, signals };
+  return hasLocalWarning(signals) ? { origin: link.origin, signals } : undefined;
 }
 export function flaggedVerdict(value: unknown): LinkVerdict | undefined {
   if (!value || typeof value !== 'object') return;
