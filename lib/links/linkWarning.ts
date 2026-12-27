@@ -1,14 +1,14 @@
 import type { DestinationSignal } from './destinationSignals';
 import { normalizeOrigin } from '../analysis/normalizeOrigin';
-import logoMarkup from '../../public/brand/phishguard-logo-dark.svg?raw';
-import { inPageAlert as esAlert, linkScan as es } from '../../i18n/locales/es.json';
-import { inPageAlert as enAlert, linkScan as en } from '../../i18n/locales/en.json';
+import logoMarkup from '../../public/brand/phishguard-icon-gradient.svg?raw';
+import localEs from './destination-es.json';
+import localEn from './destination-en.json';
 
 export type LinkVerdict = { origin: string; signals?: readonly DestinationSignal[] } & (
   { score: number; threshold: number } | { score?: undefined; threshold?: undefined }
 );
 export function strings(language: string) {
-  return language.startsWith('es') ? { alert: esAlert, link: es } : { alert: enAlert, link: en };
+  return language.startsWith('es') ? localEs : localEn;
 }
 export function linkReason(verdict: LinkVerdict, language: string) {
   const { link } = strings(language);
@@ -58,7 +58,7 @@ export function confirmDestination(
  * badge. The official wordmark is embedded from the original asset, rather
  * than fetched in a website context.
  */
-export function linkBrand(width = 175): SVGElement {
+export function linkBrand(width = 24): SVGElement {
   const logo = new DOMParser().parseFromString(logoMarkup, 'image/svg+xml').documentElement;
   const svg = document.importNode(logo, true) as unknown as SVGElement;
   svg.removeAttribute('aria-labelledby');
@@ -133,8 +133,7 @@ export function linkBadge(language: string, localOnly = false): HTMLSpanElement 
   icon.style.cssText =
     'position:absolute;display:grid;place-items:center;box-sizing:border-box;width:32px;height:32px;border-radius:11px;background:linear-gradient(145deg,#134b45,#071c1c);border:1px solid #87e9d044;box-shadow:0 3px 8px #082a2626;';
   const symbol = linkBrand(24);
-  // Crop the official wordmark to its original symbol, preserving its gradient.
-  symbol.setAttribute('viewBox', '0 0 53 53');
+
   const alert = document.createElement('span');
   alert.textContent = '!';
   alert.setAttribute('aria-hidden', 'true');
@@ -202,7 +201,11 @@ export function linkResultCard(verdict: LinkVerdict, language: string): HTMLElem
     '0 0 249 45',
   );
   art.style.zIndex = '-1';
-  header.append(art, linkBrand());
+  const wordmark = document.createElement('div');
+  wordmark.style.cssText =
+    'display:flex;align-items:center;gap:7px;color:#f5faf8;font:650 19px/1.3 "Geist Sans",system-ui,sans-serif;';
+  wordmark.append(linkBrand(40), document.createTextNode('PhishGuard AI'));
+  header.append(art, wordmark);
   const domain = document.createElement('div');
   domain.style.cssText =
     'background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:8px 10px;color:#f3fbf9;font-weight:600;overflow-wrap:anywhere;';

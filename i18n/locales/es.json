@@ -248,18 +248,6 @@
     "disclaimer": "La puntuación no es una probabilidad de phishing."
   },
   "linkScan": {
-    "localBadge": "Revisar destino",
-    "localTitle": "Destino que requiere revisión",
-    "localOnly": "Señales locales del enlace. No constituyen una clasificación de phishing del modelo.",
-    "localClassification": "Observación local · sin veredicto del modelo",
-    "signals": {
-      "textMismatch": "El dominio mostrado en el texto no coincide con el dominio de destino.",
-      "brandMismatch": "El texto identifica una marca conocida, pero el destino no está en sus dominios reconocidos.",
-      "brandImitation": "El dominio parece imitar una marca conocida. Comprueba su identidad.",
-      "internationalDomain": "El dominio usa caracteres internacionalizados. Comprueba su escritura; esto no demuestra fraude.",
-      "hiddenDestination": "El enlace puede ocultar el destino final mediante un acortador o redirección. No se ha seguido.",
-      "sharedHosting": "El sitio comparte alojamiento con otros contenidos. El análisis del origen no comprueba cada página."
-    },
     "classification": "Clasificación experimental",
     "badge": "Posible phishing",
     "reason": "El modelo marcó este origen como posible phishing (puntuación {{score}}, umbral {{threshold}}).",

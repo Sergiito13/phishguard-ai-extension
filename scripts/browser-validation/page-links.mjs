@@ -345,7 +345,7 @@ try {
   await screenshot(page, 'destinos-overview');
   for (const [id, reason] of [
     ['mismatch', 'no coincide'],
-    ['brand', 'marca conocida'],
+    ['brand', 'Marca conocida'],
     ['imitation', 'imitar una marca'],
     ['idn', 'caracteres internacionalizados'],
     ['shortener', 'destino final'],

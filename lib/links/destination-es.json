@@ -1,0 +1,30 @@
+{
+  "alert": {
+    "title": "Posible phishing detectado",
+    "description": "El modelo experimental ha identificado señales compatibles con phishing en este dominio.",
+    "advice": "Evita introducir contraseñas, datos bancarios o información personal hasta verificar el sitio.",
+    "experimental": "Clasificación experimental · No confirma que la página sea maliciosa.",
+    "score": "Puntuación del modelo",
+    "threshold": "Umbral",
+    "disclaimer": "La puntuación no es una probabilidad de phishing."
+  },
+  "link": {
+    "classification": "Clasificación experimental",
+    "badge": "Posible phishing",
+    "reason": "El modelo marcó este origen como posible phishing (puntuación {{score}}, umbral {{threshold}}).",
+    "cancel": "Volver atrás",
+    "continue": "Continuar al sitio",
+    "localBadge": "Revisar destino",
+    "localTitle": "Destino que requiere revisión",
+    "localOnly": "Observación local, no un veredicto de phishing.",
+    "localClassification": "Señales locales",
+    "signals": {
+      "textMismatch": "El dominio del texto no coincide con el destino.",
+      "brandMismatch": "Marca conocida fuera de sus dominios reconocidos.",
+      "brandImitation": "El dominio parece imitar una marca conocida.",
+      "internationalDomain": "Usa caracteres internacionalizados; verifica su escritura.",
+      "hiddenDestination": "El destino final está oculto. No se ha seguido.",
+      "sharedHosting": "Alojamiento compartido: el modelo solo comprueba el origen."
+    }
+  }
+}

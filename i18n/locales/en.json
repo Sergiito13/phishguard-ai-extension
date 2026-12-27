@@ -248,18 +248,6 @@
     "disclaimer": "This score is not a phishing probability."
   },
   "linkScan": {
-    "localBadge": "Check destination",
-    "localTitle": "Destination requires review",
-    "localOnly": "Local link observations. These are not a phishing classification from the model.",
-    "localClassification": "Local observation · no model verdict",
-    "signals": {
-      "textMismatch": "The domain displayed in the text differs from the destination domain.",
-      "brandMismatch": "The text identifies a known brand, but the destination is not one of its recognized domains.",
-      "brandImitation": "The domain appears to resemble a known brand. Verify its identity.",
-      "internationalDomain": "The domain uses internationalized characters. Check its spelling; this does not prove fraud.",
-      "hiddenDestination": "A shortener or redirect may hide the final destination. It has not been followed.",
-      "sharedHosting": "This site shares hosting with other content. Origin analysis does not verify each page."
-    },
     "classification": "Experimental classification",
     "badge": "Potential phishing",
     "reason": "The model flagged this origin as possible phishing (score {{score}}, threshold {{threshold}}).",

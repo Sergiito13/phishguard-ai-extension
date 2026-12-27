@@ -1,0 +1,30 @@
+{
+  "alert": {
+    "title": "Potential phishing detected",
+    "description": "The experimental model found patterns consistent with phishing on this domain.",
+    "advice": "Avoid entering passwords, banking details or personal information until you verify this website.",
+    "experimental": "Experimental classification · This does not confirm the site is malicious.",
+    "score": "Model score",
+    "threshold": "Threshold",
+    "disclaimer": "This score is not a phishing probability."
+  },
+  "link": {
+    "classification": "Experimental classification",
+    "badge": "Potential phishing",
+    "reason": "The model flagged this origin as possible phishing (score {{score}}, threshold {{threshold}}).",
+    "cancel": "Go back",
+    "continue": "Continue to website",
+    "localBadge": "Check destination",
+    "localTitle": "Destination requires review",
+    "localOnly": "Local observation, not a phishing verdict.",
+    "localClassification": "Local signals",
+    "signals": {
+      "textMismatch": "The displayed domain differs from the destination.",
+      "brandMismatch": "Known brand outside its recognized domains.",
+      "brandImitation": "The domain appears to imitate a known brand.",
+      "internationalDomain": "Uses internationalized characters; check the spelling.",
+      "hiddenDestination": "The final destination is hidden. It has not been followed.",
+      "sharedHosting": "Shared hosting: the model only checks the origin."
+    }
+  }
+}
