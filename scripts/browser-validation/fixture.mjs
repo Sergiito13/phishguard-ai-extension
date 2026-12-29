@@ -28,9 +28,38 @@ function createPage() {
     send(res, 200, '<!doctype html><html lang="es"><meta charset="utf-8"><title>PhishGuard BVR — fixture local</title><h1>PhishGuard BVR</h1><p>Página sintética local. No contiene phishing real ni solicita datos.</p><a href="/other?fixture=1">Otra ruta del mismo origen</a></html>', 'text/html; charset=utf-8');
   });
 }
+// Mirror the local FastAPI Firefox CORS contract. A temporary install has a
+// per-profile UUID, not the manifest add-on ID. Never reflect arbitrary origins
+// or authorize credentials; target URLs remain restricted to synthetic origins.
+const firefoxOrigin = /^moz-extension:\/\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+function firefoxCors(req, res) {
+  const requestOrigin = req.headers.origin;
+  const allowed = typeof requestOrigin === 'string' && firefoxOrigin.test(requestOrigin);
+  if (allowed) {
+    res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+    res.setHeader('Vary', 'Origin');
+  }
+  if (req.method !== 'OPTIONS') return false;
+  const method = req.headers['access-control-request-method'];
+  const headers = (req.headers['access-control-request-headers'] ?? '')
+    .split(',').map((header) => header.trim().toLowerCase()).filter(Boolean);
+  if (!allowed || !['GET', 'POST'].includes(method) ||
+      headers.some((header) => header !== 'content-type')) {
+    res.writeHead(403);
+  } else {
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.writeHead(204);
+  }
+  res.end();
+  return true;
+}
+
 function createApi(mode, allowed, timeoutMs = TIMEOUT_DELAY_MS) {
   let calls = 0;
   return createServer(async (req, res) => {
+    if (firefoxCors(req, res)) return;
     try {
       if (req.method === 'GET' && req.url === '/api/v1/health') {
         return json(res, 200, { status: 'healthy', version: 'bvr-001-fixture' });
@@ -124,6 +153,30 @@ async function selfTest() {
         assert.equal(rejected.status, 422);
         const path = await post({ url: `${target}other?fixture=1` });
         assert.equal(path.status, 422);
+        const extensionOrigin = 'moz-extension://01234567-89ab-cdef-0123-456789abcdef';
+        const preflight = (origin, method = 'POST', headers = 'content-type') =>
+          globalThis.fetch(`${base}/analyze`, {
+            method: 'OPTIONS',
+            headers: {
+              Origin: origin,
+              'Access-Control-Request-Method': method,
+              'Access-Control-Request-Headers': headers,
+            },
+          });
+        const allowedPreflight = await preflight(extensionOrigin);
+        assert.equal(allowedPreflight.status, 204);
+        assert.equal(allowedPreflight.headers.get('access-control-allow-origin'), extensionOrigin);
+        assert.equal(allowedPreflight.headers.get('access-control-allow-credentials'), null);
+        const hostilePreflight = await preflight('https://example.test');
+        assert.equal(hostilePreflight.status, 403);
+        assert.equal(hostilePreflight.headers.get('access-control-allow-origin'), null);
+        assert.equal((await preflight('moz-extension://not-a-uuid')).status, 403);
+        assert.equal((await preflight(extensionOrigin, 'DELETE')).status, 403);
+        assert.equal((await preflight(extensionOrigin, 'POST', 'authorization')).status, 403);
+        const extensionHealth = await globalThis.fetch(`${base}/health`, {
+          headers: { Origin: extensionOrigin },
+        });
+        assert.equal(extensionHealth.headers.get('access-control-allow-origin'), extensionOrigin);
         const result = await post({ url: target });
         assert.equal(result.status, expected[mode]);
         if (mode === 'invalid-json') await assert.rejects(result.json());
