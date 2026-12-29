@@ -261,5 +261,37 @@
     "error": "Could not save or verify the permission.",
     "invalid": "Enter valid HTTP/HTTPS origins (max. 100).",
     "saved": "Exclusions saved."
+  },
+  "protection": {
+    "title": "Protection center",
+    "description": "Observations of visible links in this tab. Session only, no scan history.",
+    "refresh": "Refresh",
+    "loading": "Reading this page…",
+    "unavailable": "No active link scan session. Enable link protection in Settings or reload the page.",
+    "changed": "The page or permissions changed. Refresh to see the current links.",
+    "count": {
+      "reviewed": "Reviewed by model",
+      "flagged": "Potential phishing",
+      "cautions": "Local signals",
+      "pending": "Pending",
+      "unavailable": "No verdict"
+    },
+    "scope": "{{count}} eligible visible links; up to 150 links and 20 origins.",
+    "links": "Links on this page",
+    "reviewOnly": "Review only",
+    "showAll": "Show all",
+    "empty": "No links match this filter.",
+    "locate": "Locate",
+    "locateN": "Locate link {{number}}",
+    "state": {
+      "flagged": "Potential phishing · model",
+      "notFlagged": "Not flagged by model",
+      "pending": "Model pending",
+      "unavailable": "Model unavailable or result expired",
+      "limited": "Review limit reached"
+    },
+    "context": "Context:",
+    "caution": "Caution:",
+    "disclaimer": "A local signal is not a phishing verdict. Counts can overlap; not flagged does not mean safe."
   }
 }

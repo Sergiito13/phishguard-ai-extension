@@ -10,7 +10,9 @@ import {
 } from '../lib/links/linkWarning';
 import { normalizeOrigin } from '../lib/analysis/normalizeOrigin';
 import { isWarningSender, warningBackgroundUrls } from '../lib/analysis/warningMessages';
-import { collectPageLinks, destinationVerdict, flaggedVerdict } from '../lib/links/linkDom';
+import { collectPageLinks, destinationVerdict, modelVerdict } from '../lib/links/linkDom';
+import { inspectDestination } from '../lib/links/destinationSignals';
+import { PROTECTION_READ, PROTECTION_LOCATE, parseLocate } from '../lib/links/protectionCenter';
 import {
   LINK_BATCH_REQUEST,
   LINK_START,
@@ -36,6 +38,17 @@ export default defineContentScript({
     let shadow: ShadowRoot | undefined;
     let observer: MutationObserver | undefined;
     const seen = new Set<string>();
+    const reviewed = new Map<string, number>();
+    let pending: string[] = [];
+    let snapshot = '';
+    let locations: { anchor: HTMLAnchorElement; href: string; origin: string }[] = [];
+    let highlight: HTMLDivElement | undefined;
+    let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+    function clearHighlight() {
+      highlight?.remove();
+      highlight = undefined;
+      if (highlightTimer) clearTimeout(highlightTimer);
+    }
     const flagged = new Map<string, LinkVerdict & { expiresAt: number }>();
     let positionFrame = 0;
     let expiryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -61,6 +74,11 @@ export default defineContentScript({
       marks.clear();
       localMarks.clear();
       seen.clear();
+      reviewed.clear();
+      pending = [];
+      snapshot = '';
+      locations = [];
+      clearHighlight();
       flagged.clear();
       token = '';
       busy = false;
@@ -157,6 +175,7 @@ export default defineContentScript({
         return;
       }
       busy = true;
+      pending = origins;
       origins.forEach((origin) => seen.add(origin));
       draw();
       try {
@@ -173,9 +192,11 @@ export default defineContentScript({
           Array.isArray((response as { items?: unknown }).items)
         ) {
           for (const item of (response as { items: unknown[] }).items) {
-            const verdict = flaggedVerdict(item);
-            if (verdict && origins.includes(verdict.origin))
-              flagged.set(verdict.origin, { ...verdict, expiresAt: Date.now() + 10 * 60 * 1000 });
+            const verdict = modelVerdict(item);
+            if (!verdict || !origins.includes(verdict.origin)) continue;
+            const expiresAt = Date.now() + 10 * 60 * 1000;
+            if (verdict.flagged) flagged.set(verdict.origin, { ...verdict, expiresAt });
+            else reviewed.set(verdict.origin, expiresAt);
           }
         }
         draw();
@@ -183,7 +204,10 @@ export default defineContentScript({
       } catch {
         /* Keep local cautions, never invent a model verdict. */
       } finally {
-        if (token === before) busy = false;
+        if (token === before) {
+          busy = false;
+          pending = [];
+        }
       }
     }
     function markedAnchor(event: Event) {
@@ -260,7 +284,7 @@ export default defineContentScript({
       browser.runtime.getURL('/'),
       browser.runtime.getManifest().background,
     );
-    browser.runtime.onMessage.addListener((value: unknown, sender) => {
+    browser.runtime.onMessage.addListener((value: unknown, sender, sendResponse) => {
       if (
         !isWarningSender(sender, browser.runtime.id, backgroundUrls) ||
         !value ||
@@ -268,6 +292,77 @@ export default defineContentScript({
       )
         return;
       const data = value as Record<string, unknown>;
+      if (
+        (data.type === PROTECTION_READ || data.type === PROTECTION_LOCATE) &&
+        token &&
+        data.token === token &&
+        data.origin === location.origin &&
+        !lifecycle?.signal.aborted
+      ) {
+        if (data.type === PROTECTION_READ) {
+          snapshot = crypto.randomUUID();
+          locations = collectPageLinks(document, exclusions).map((link) => ({
+            ...link,
+            href: link.anchor.href,
+          }));
+          sendResponse({
+            ok: true,
+            snapshot,
+            rows: locations.map(({ anchor, origin, href }, id) => {
+              const now = Date.now();
+              const state =
+                (flagged.get(origin)?.expiresAt ?? 0) > now
+                  ? 'flagged'
+                  : (reviewed.get(origin) ?? 0) > now
+                    ? 'notFlagged'
+                    : pending.includes(origin)
+                      ? 'pending'
+                      : seen.has(origin)
+                        ? 'unavailable'
+                        : seen.size >= MAX_PAGE_ORIGINS
+                          ? 'limited'
+                          : 'pending';
+              return {
+                id,
+                origin,
+                state,
+                signals: inspectDestination(href, anchor.innerText ?? ''),
+              };
+            }),
+          });
+          return false;
+        }
+        const locate = parseLocate(data.locate);
+        const link = locate && locate.snapshot === snapshot && locations[locate.id];
+        if (
+          !link ||
+          link.anchor.href !== link.href ||
+          exclusions.includes(link.origin) ||
+          !collectPageLinks(document, exclusions).some((item) => item.anchor === link.anchor)
+        ) {
+          sendResponse({ ok: false });
+          return false;
+        }
+        clearHighlight();
+        hideTip();
+        link.anchor.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        const r = link.anchor.getBoundingClientRect();
+        highlight = document.createElement('div');
+        highlight.style.cssText =
+          'position:absolute;pointer-events:none;border:3px solid #87e9d0;border-radius:6px;left:' +
+          (r.left - 4) +
+          'px;top:' +
+          (r.top - 4) +
+          'px;width:' +
+          (r.width + 2) +
+          'px;height:' +
+          (r.height + 2) +
+          'px';
+        ensureOverlay().append(highlight);
+        highlightTimer = setTimeout(clearHighlight, 3000);
+        sendResponse({ ok: true });
+        return false;
+      }
       if (data.type === LINK_STOP && data.token === token) {
         clear();
         return;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { gunzipSync } from 'node:zlib';
 import { Buffer } from 'node:buffer';
 import console from 'node:console';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -77,7 +78,7 @@ function audit(output) {
   for (const browser of ['chrome-mv3', 'firefox-mv2']) {
     const directory = join(root, '.output', browser);
     const background = readFileSync(join(directory, 'background.js'), 'utf8');
-    const popup = readJs(join(directory, 'chunks')).join('\n');
+    const popup = readJs(join(directory, 'chunks')).join('\n') + gunzipSync(readFileSync(join(directory, 'locales', 'popup.json.gz'))).toString('utf8');
     const violations = checkBundles(background, popup, markers);
     results.push({
       browser,

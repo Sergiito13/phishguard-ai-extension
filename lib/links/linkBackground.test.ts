@@ -11,6 +11,7 @@ const fake = vi.hoisted(() => {
   });
   const tab = {
     id: 1,
+    windowId: 3,
     active: true,
     incognito: false,
     status: 'complete',
@@ -23,7 +24,11 @@ const fake = vi.hoisted(() => {
     storage,
     api: {
       extension: { inIncognitoContext: false },
-      runtime: { id: 'fixture-extension', onMessage: event('message') },
+      runtime: {
+        id: 'fixture-extension',
+        getURL: (path: string) => 'chrome-extension://fixture-extension' + path,
+        onMessage: event('message'),
+      },
       i18n: { getUILanguage: () => 'en' },
       tabs: {
         onUpdated: event('updated'),
@@ -152,6 +157,60 @@ describe('runtime link analysis consent boundary', () => {
     const token = await startToken();
     fake.listeners.updated?.[0]?.(1, { status: 'loading' }, fake.tab);
     expect(await send(token, ['https://link.test'])).toMatchObject({ ok: false });
+    expect(analyze).not.toHaveBeenCalled();
+  });
+});
+
+describe('protection center session boundary', () => {
+  const request = {
+    type: 'phishguard:links:center',
+    tabId: 1,
+    windowId: 3,
+    origin: 'https://mail.example.test',
+  };
+  const popup = { id: 'fixture-extension', url: 'chrome-extension://fixture-extension/popup.html' };
+  function center(value: unknown, sender: unknown = popup) {
+    return new Promise<unknown>((resolve) => fake.listeners.message?.[1]?.(value, sender, resolve));
+  }
+  it('refuses popup without session, invalid sender, different tab/window/origin or private context', async () => {
+    install();
+    expect(await center(request)).toEqual({ ok: false });
+    fake.storage[LINK_SCAN_ENABLED] = true;
+    await startToken();
+    expect(await center(request, { ...popup, tab: fake.tab })).toEqual({ ok: false });
+    expect(await center(request, { ...popup, url: 'https://other.invalid/' })).toEqual({
+      ok: false,
+    });
+    expect(await center({ ...request, tabId: 2 })).toEqual({ ok: false });
+    expect(await center({ ...request, windowId: 4 })).toEqual({ ok: false });
+    expect(await center({ ...request, origin: 'https://other.invalid' })).toEqual({ ok: false });
+    fake.tab.incognito = true;
+    expect(await center(request)).toEqual({ ok: false });
+  });
+  it('relays a bounded lookup only to authorized top-frame script and invalidates after navigation', async () => {
+    fake.storage[LINK_SCAN_ENABLED] = true;
+    const analyze = install();
+    const token = await startToken();
+    const snapshot = { ok: true, snapshot: '12345678-1234-1234-1234-123456789abc', rows: [] };
+    fake.api.tabs.sendMessage.mockResolvedValueOnce(snapshot as never);
+    expect(await center(request)).toEqual(snapshot);
+    expect(fake.api.tabs.sendMessage).toHaveBeenLastCalledWith(
+      1,
+      { type: request.type, token, origin: request.origin },
+      { frameId: 0 },
+    );
+    const locate = { snapshot: snapshot.snapshot, id: 0 };
+    fake.api.tabs.sendMessage.mockResolvedValueOnce({ ok: true } as never);
+    expect(await center({ ...request, type: 'phishguard:links:locate', locate })).toEqual({
+      ok: true,
+    });
+    expect(fake.api.tabs.sendMessage).toHaveBeenLastCalledWith(
+      1,
+      { type: 'phishguard:links:locate', token, origin: request.origin, locate },
+      { frameId: 0 },
+    );
+    fake.listeners.updated?.[0]?.(1, { status: 'loading' }, fake.tab);
+    expect(await center(request)).toEqual({ ok: false });
     expect(analyze).not.toHaveBeenCalled();
   });
 });

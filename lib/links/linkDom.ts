@@ -52,7 +52,7 @@ export function destinationVerdict(link: PageLink, model?: LinkVerdict): LinkVer
   if (model) return { ...model, signals };
   return hasLocalWarning(signals) ? { origin: link.origin, signals } : undefined;
 }
-export function flaggedVerdict(value: unknown): LinkVerdict | undefined {
+export function modelVerdict(value: unknown) {
   if (!value || typeof value !== 'object') return;
   const item = value as Record<string, unknown>;
   if (typeof item.origin !== 'string' || !item.reply || typeof item.reply !== 'object') return;
@@ -64,7 +64,7 @@ export function flaggedVerdict(value: unknown): LinkVerdict | undefined {
     !parsed ||
     !parsed.ok ||
     parsed.origin !== item.origin ||
-    result.prediction !== 'potential_phishing' ||
+    (result.prediction !== 'potential_phishing' && result.prediction !== 'not_flagged') ||
     typeof result.phishing_score !== 'number' ||
     !Number.isFinite(result.phishing_score) ||
     result.phishing_score < 0 ||
@@ -78,5 +78,15 @@ export function flaggedVerdict(value: unknown): LinkVerdict | undefined {
     result.threshold > 1
   )
     return;
-  return { origin: parsed.origin, score: result.phishing_score, threshold: result.threshold };
+  return {
+    origin: parsed.origin,
+    score: result.phishing_score,
+    threshold: result.threshold,
+    flagged: result.prediction === 'potential_phishing',
+  };
+}
+export function flaggedVerdict(value: unknown): LinkVerdict | undefined {
+  const model = modelVerdict(value);
+  if (!model?.flagged) return;
+  return { origin: model.origin, score: model.score, threshold: model.threshold };
 }
