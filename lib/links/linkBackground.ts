@@ -1,4 +1,6 @@
 import { browser } from 'wxt/browser';
+import { isPopupSender, matchesHistoryContext } from '../history/historyAccess';
+import { PROTECTION_READ, PROTECTION_LOCATE, parseProtectionRequest } from './protectionCenter';
 import type { AnalysisCoordinator } from '../analysis/analysisCoordinator';
 import { analysisPrivacy } from '../analysis/analysisContext';
 import { normalizeOrigin } from '../analysis/normalizeOrigin';
@@ -209,6 +211,53 @@ export function installLinkBackground(
         return unavailable;
       } finally {
         session.busy = false;
+      }
+    })().then(sendResponse);
+    return true;
+  });
+  browser.runtime.onMessage.addListener((value: unknown, sender, sendResponse) => {
+    const type = value && typeof value === 'object' && (value as Record<string, unknown>).type;
+    if (type !== PROTECTION_READ && type !== PROTECTION_LOCATE) return;
+    const request = parseProtectionRequest(value);
+    if (
+      !request ||
+      !isPopupSender(sender, browser.runtime.id, browser.runtime.getURL('/popup.html'))
+    ) {
+      sendResponse({ ok: false });
+      return false;
+    }
+    const session = sessions.get(request.tabId);
+    const ticket = capture();
+    if (!session || session.origin !== request.origin) {
+      sendResponse({ ok: false });
+      return false;
+    }
+    const active = async () => {
+      const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+      return (
+        matchesHistoryContext(request, tab, browser.extension.inIncognitoContext) &&
+        (await stillCurrent(request.tabId, session, ticket))
+      );
+    };
+    void (async () => {
+      try {
+        if (!(await active())) return { ok: false };
+        const reply: unknown = await browser.tabs.sendMessage(
+          request.tabId,
+          {
+            type: request.type,
+            token: session.token,
+            origin: session.origin,
+            ...(request.locate && { locate: request.locate }),
+          },
+          { frameId: 0 },
+        );
+        if (!(await active())) return { ok: false };
+        // Reply is projected by the authorized top-frame script and validated by the
+        // popup before rendering; no other extension or webpage can supply it.
+        return reply ?? { ok: false };
+      } catch {
+        return { ok: false };
       }
     })().then(sendResponse);
     return true;
