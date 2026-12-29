@@ -137,6 +137,11 @@ async function screenshot(call, name) {
 try {
   // Refuse to replace an already-running API; EADDRINUSE is a clean failure.
   await listen(8000, (req, res) => {
+    if (req.method === 'GET' && req.url === '/api/v1/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'healthy', version: 'synthetic-fixture' }));
+      return;
+    }
     if (req.method !== 'POST' || req.url !== '/api/v1/analyze') {
       res.writeHead(404);
       res.end();
@@ -276,6 +281,79 @@ try {
     'No layout shift',
   );
   await screenshot(page, 'webmail-marcado');
+  // Exercise the real toolbar popup on the already-active synthetic webmail tab.
+  async function openPopup() {
+    await evalJs(bg, 'chrome.action.openPopup()');
+    const target = await until(
+      async () => (await targets()).find((x) => x.url.endsWith('/popup.html')),
+      10000,
+    );
+    const popup = await cdp(target.webSocketDebuggerUrl);
+    await popup('Page.enable');
+    await until(() => evalJs(popup, "!!document.querySelector('.popup-header')"));
+    if ((await evalJs(popup, 'document.documentElement.lang')) !== 'es') {
+      await evalJs(popup, "document.querySelector('.language-switcher__button').click()");
+      await until(() =>
+        evalJs(popup, "!!document.querySelector('.language-switcher__option[lang=es]')"),
+      );
+      await evalJs(popup, "document.querySelector('.language-switcher__option[lang=es]').click()");
+      await until(() => evalJs(popup, "document.documentElement.lang==='es'"));
+    }
+    await until(() => evalJs(popup, "!!document.querySelector('.scan-button:not(:disabled)')"));
+    return popup;
+  }
+  async function clickText(popup, label) {
+    await evalJs(
+      popup,
+      `[...document.querySelectorAll('button')].find(e=>e.textContent.trim()===${JSON.stringify(label)}).click()`,
+    );
+  }
+  async function closePopup(popup) {
+    try {
+      await evalJs(popup, 'window.close()');
+    } catch {
+      /* The target is destroyed on close. */
+    }
+    await until(async () => !(await targets()).some((x) => x.url.endsWith('/popup.html')));
+  }
+  const popup = await openPopup();
+  await screenshot(popup, 'popup-inicio');
+  const beforeCenter = calls.length;
+  await clickText(popup, 'Centro de protección');
+  await until(() => evalJs(popup, "document.querySelectorAll('.protection__stat').length===5"));
+  assert.deepEqual(
+    await evalJs(
+      popup,
+      "[...document.querySelectorAll('.protection__stat strong')].map(e=>Number(e.textContent))",
+    ),
+    [2, 1, 0, 0, 0],
+  );
+  assert.ok((await evalJs(popup, 'document.body.innerText')).includes('Posible phishing'));
+  assert.ok(!(await evalJs(popup, 'document.body.innerText')).includes('private-fixture'));
+  await screenshot(popup, 'centro-proteccion');
+  await evalJs(
+    popup,
+    "document.querySelector('.protection__list').scrollIntoView({block:'start'})",
+  );
+  await screenshot(popup, 'centro-proteccion-detalle');
+  await clickText(popup, 'Ver todos');
+  assert.equal(await evalJs(popup, "document.querySelectorAll('.protection__card').length"), 2);
+  await screenshot(popup, 'centro-todos');
+  await evalJs(popup, "document.querySelector('.protection__card button').click()").catch(
+    () => undefined,
+  );
+  await until(async () => !(await targets()).some((x) => x.url.endsWith('/popup.html')));
+  assert.equal(await evalJs(page, 'location.origin'), mail);
+  assert.equal(calls.length, beforeCenter, 'Center and locate must not make new analysis requests');
+  assert.ok(
+    [...nodes(await tree())].some((n) =>
+      n.attributes?.some((a) => typeof a === 'string' && a.includes('border: 3px solid')),
+    ),
+    'Locate draws a temporary overlay',
+  );
+  await screenshot(page, 'centro-localizar');
+  await delay(3100);
+
   const r = JSON.parse(rect);
   await page('Input.dispatchMouseEvent', {
     type: 'mouseMoved',
@@ -387,7 +465,94 @@ try {
     'Only normalized origins were sent',
   );
 
-  await evalJs(bg, `chrome.storage.local.set({'phishguard:pageLinkScanEnabled':false})`);
+  // API failure + local observations remain separately visible in the actual popup.
+  const cautionsPopup = await openPopup();
+  const beforeCautions = calls.length;
+  await clickText(cautionsPopup, 'Centro de protección');
+  await until(() =>
+    evalJs(cautionsPopup, "document.querySelectorAll('.protection__stat').length===5"),
+  );
+  const counts = await evalJs(
+    cautionsPopup,
+    "[...document.querySelectorAll('.protection__stat strong')].map(e=>Number(e.textContent))",
+  );
+  assert.ok(counts[2] >= 5, 'Local cautions remain visible when the API fails');
+  assert.ok(counts[4] > 0, 'No invented verdict for unavailable model');
+  await screenshot(cautionsPopup, 'centro-cautelas-api');
+  await evalJs(
+    cautionsPopup,
+    "document.querySelector('.protection__list').scrollIntoView({block:'start'})",
+  );
+  await screenshot(cautionsPopup, 'centro-motivos');
+  await evalJs(cautionsPopup, "document.querySelector('.protection__list').scrollTop=300");
+  await screenshot(cautionsPopup, 'centro-motivos-2');
+  assert.equal(calls.length, beforeCautions);
+  await closePopup(cautionsPopup);
+
+  // The fixture's earlier 503 activated the real cooldown. Observe its recovery
+  // naturally (no mocking or modifying the circuit breaker).
+  await evalJs(
+    bg,
+    "chrome.storage.local.set({'phishguard:pageLinkScanEnabled':false,'phishguard:saveAnalysisHistory':true})",
+  );
+  await delay(21000);
+  for (const [site, expected, name] of [
+    [safe, 'not_flagged', 'popup-no-marcado'],
+    [risk, 'potential_phishing', 'popup-sospechoso'],
+  ]) {
+    await page('Page.navigate', { url: site + '/fixture' });
+    await until(async () => (await evalJs(page, 'location.origin')) === site);
+    const panel = await openPopup();
+    await evalJs(panel, "document.querySelector('.scan-button').click()");
+    await until(() => evalJs(panel, "!!document.querySelector('.analysis-result__banner')"), 18000);
+    const body = await evalJs(panel, 'document.body.innerText');
+    assert.ok(
+      expected === 'potential_phishing'
+        ? body.includes('Posible phishing')
+        : !body.includes('Posible phishing'),
+      'Expected model result',
+    );
+    await screenshot(panel, name);
+    if (expected === 'potential_phishing') {
+      await evalJs(panel, "document.querySelector('.analysis-result__details-button').click()");
+      await until(() => evalJs(panel, "document.body.innerText.includes('synthetic-fixture')"));
+      await screenshot(panel, 'popup-detalles');
+      await evalJs(panel, "document.querySelector('.popup-header__history').click()");
+      await until(() =>
+        evalJs(
+          panel,
+          "!!document.querySelector('.history-page') && !document.querySelector('.deferred-view')",
+        ),
+      );
+      await delay(300);
+      await screenshot(panel, 'popup-historial');
+      await evalJs(
+        panel,
+        "document.querySelector('.popup-header__settings:not(.popup-header__history)').click()",
+      );
+      await until(() =>
+        evalJs(
+          panel,
+          "!!document.querySelector('.settings-page') && !document.querySelector('.deferred-view')",
+        ),
+      );
+      await delay(250);
+      await screenshot(panel, 'popup-ajustes');
+      await evalJs(
+        panel,
+        "document.querySelector('#settings-link-scan-description').scrollIntoView({block:'start'})",
+      );
+      await screenshot(panel, 'popup-ajustes-enlaces');
+      await evalJs(
+        panel,
+        "window.scrollTo(0,document.documentElement.scrollHeight); document.querySelector('.popup-content').scrollTop=9999",
+      );
+      await screenshot(panel, 'popup-privacidad');
+    }
+    await closePopup(panel);
+  }
+  assert.ok(calls.every((value) => value === new globalThis.URL(value).origin + '/'));
+
   writeFileSync(
     join(output, 'result.json'),
     JSON.stringify(
