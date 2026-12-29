@@ -105,3 +105,11 @@ el defecto. No confundir el self-test del runner con pruebas reales de Firefox.
   quedan en fases siguientes. Chromium tiene evidencia independiente.
 - No hacer commit/push automático ni merge. No se han ejecutado los casos reales
   al preparar este documento.
+
+## Follow-up observation (2026-12-29)
+
+The live Firefox 162.0.2 browser-action validation and supplemental protection
+center/private-window checks are recorded in
+[the observed results](browser-validation-firefox-observed.md). The fixture
+now provides the Firefox UUID-origin CORS preflight required by the actual
+browser while preserving the original synthetic allowlist.
