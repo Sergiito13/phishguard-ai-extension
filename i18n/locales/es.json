@@ -261,5 +261,37 @@
     "error": "No se pudo guardar o verificar el permiso.",
     "invalid": "Introduce orígenes HTTP/HTTPS válidos (máx. 100).",
     "saved": "Exclusiones guardadas."
+  },
+  "protection": {
+    "title": "Centro de protección",
+    "description": "Observaciones de enlaces visibles de esta pestaña. Solo durante la sesión, sin historial de escaneo.",
+    "refresh": "Actualizar",
+    "loading": "Consultando esta página…",
+    "unavailable": "No hay una sesión de enlaces activa. Activa la protección de enlaces en Ajustes o vuelve a cargar la página.",
+    "changed": "La página o los permisos han cambiado. Actualiza para consultar los enlaces actuales.",
+    "count": {
+      "reviewed": "Revisados por el modelo",
+      "flagged": "Posible phishing",
+      "cautions": "Con señales locales",
+      "pending": "Pendientes",
+      "unavailable": "Sin veredicto"
+    },
+    "scope": "{{count}} enlaces visibles elegibles; hasta 150 enlaces y 20 orígenes.",
+    "links": "Enlaces de esta página",
+    "reviewOnly": "Solo revisión",
+    "showAll": "Ver todos",
+    "empty": "No hay enlaces para mostrar con este filtro.",
+    "locate": "Localizar",
+    "locateN": "Localizar enlace {{number}}",
+    "state": {
+      "flagged": "Posible phishing · modelo",
+      "notFlagged": "No marcado por el modelo",
+      "pending": "Modelo pendiente",
+      "unavailable": "Modelo no disponible o resultado caducado",
+      "limited": "Límite de revisión alcanzado"
+    },
+    "context": "Contexto:",
+    "caution": "Precaución:",
+    "disclaimer": "Una señal local no es un veredicto de phishing. Los recuentos se pueden solapar; no marcado no significa seguro."
   }
 }

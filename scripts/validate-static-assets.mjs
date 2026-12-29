@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import process from 'node:process';
 import console from 'node:console';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+execFileSync(process.execPath, [join(root, 'scripts', 'generate-popup-locales.mjs'), '--check']);
+const localeBundle = await readFile(join(root, 'public', 'locales', 'popup.json.gz'));
 const weights = [400, 500, 600, 700];
 const fontPackage = join(root, 'node_modules', '@fontsource', 'geist-sans');
 const originalFlag = await readFile(
@@ -19,6 +23,10 @@ assert.ok(flag.length < originalFlag.length, 'Flag is not smaller than the origi
 
 for (const browser of ['chrome-mv3', 'firefox-mv2']) {
   const directory = join(root, '.output', browser);
+  assert.ok(
+    (await readFile(join(directory, 'locales', 'popup.json.gz'))).equals(localeBundle),
+    browser + ': missing or changed local translations',
+  );
   const assets = join(directory, 'assets');
   const entries = await readdir(assets);
   const fonts = entries.filter((name) => /\.(woff2?|ttf|otf)$/i.test(name));
