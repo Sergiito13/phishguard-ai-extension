@@ -33,6 +33,11 @@ const AnalysisDetails = lazy(() =>
 const ProtectionCenter = lazy(() =>
   import('./components/ProtectionCenter').then((module) => ({ default: module.ProtectionCenter })),
 );
+const ProtectionDiagnostics = lazy(() =>
+  import('./components/ProtectionDiagnostics').then((module) => ({
+    default: module.ProtectionDiagnostics,
+  })),
+);
 type ResultView = 'summary' | 'details';
 
 function App() {
@@ -46,7 +51,7 @@ function App() {
   const hasOpenedSettings = useRef(false);
 
   const [resultView, setResultView] = useState<ResultView>('summary');
-  const [popupView, setPopupView] = useState<PopupView | 'protection'>('analysis');
+  const [popupView, setPopupView] = useState<PopupView | 'protection' | 'diagnostic'>('analysis');
 
   // Decide once per popup opening, after both the tab and the saved preference load.
   // React StrictMode can re-run effects in development; the ref prevents duplicates.
@@ -81,7 +86,7 @@ function App() {
   const isDetailsView = hasResult && resultView === 'details';
   const historyAvailable = website.historyContext !== undefined;
   const historyView = resolveHistoryView(
-    popupView === 'protection' ? 'analysis' : popupView,
+    popupView === 'protection' || popupView === 'diagnostic' ? 'analysis' : popupView,
     website.historyContext,
   );
   const isProtectionView =
@@ -151,7 +156,22 @@ function App() {
       />
 
       <main className="popup-content">
-        {isProtectionView && website.status === 'ready' && website.historyContext ? (
+        {popupView === 'diagnostic' ? (
+          <DeferredView
+            key={website.status === 'ready' ? website.revision : website.status}
+            onBack={() => setPopupView('analysis')}
+          >
+            <ProtectionDiagnostics
+              context={
+                website.status === 'ready' && website.historyContext
+                  ? { ...website.historyContext, origin: new URL(website.url).origin }
+                  : undefined
+              }
+              onBack={() => setPopupView('analysis')}
+              onSettings={() => setPopupView('settings')}
+            />
+          </DeferredView>
+        ) : isProtectionView && website.status === 'ready' && website.historyContext ? (
           <DeferredView key={website.revision} onBack={() => setPopupView('analysis')}>
             <ProtectionCenter
               context={website.historyContext}
@@ -206,6 +226,19 @@ function App() {
                 onClick={() => setPopupView('protection')}
               >
                 {t('protection.title')}
+              </button>
+            )}
+            {!isDetailsView && (
+              <button
+                type="button"
+                className="settings-page__history-open"
+                style={{ marginBottom: 8 }}
+                onClick={() => {
+                  hasOpenedSettings.current = true;
+                  setPopupView('diagnostic');
+                }}
+              >
+                {t('diagnostic.title')}
               </button>
             )}
             {!isDetailsView && (

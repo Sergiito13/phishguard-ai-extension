@@ -134,3 +134,29 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+.diagnostic-rows {
+  display: grid;
+  gap: 7px;
+  margin: 8px 0;
+}
+.diagnostic-rows > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  border-bottom: 1px solid var(--glass-border);
+  padding-bottom: 5px;
+}
+.diagnostic-rows dt {
+  color: var(--text-secondary);
+}
+.diagnostic-rows dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.diagnostic-service {
+  margin-top: 8px;
+}

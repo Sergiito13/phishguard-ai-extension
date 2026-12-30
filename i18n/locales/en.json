@@ -293,5 +293,53 @@
     "context": "Context:",
     "caution": "Caution:",
     "disclaimer": "A local signal is not a phishing verdict. Counts can overlap; not flagged does not mean safe."
+  },
+  "diagnostic": {
+    "title": "Protection diagnostics",
+    "description": "Manual, local check of protection settings and API availability. No page address or analysis is sent.",
+    "check": "Check protection",
+    "checking": "Checking…",
+    "idle": "No check performed. Select Check protection.",
+    "changed": "The page, permissions or settings changed. Run a new check.",
+    "local": "Local protection settings",
+    "service": "API and model",
+    "livenessLabel": "API health",
+    "modelLabel": "Model readiness",
+    "reviewSettings": "Review protection settings",
+    "note": "Active means the background option and its permission are confirmed, not that this page is covered. Opt-in does not confirm a running scan. Diagnostics never change the analysis circuit, cache or history and are not a security verdict.",
+    "features": {
+      "background": "Background analysis",
+      "automatic": "Analyze on opening",
+      "links": "Link protection",
+      "warnings": "In-page warnings",
+      "notifications": "Threat notifications"
+    },
+    "mode": {
+      "active": "Active setting",
+      "optIn": "Opted in",
+      "off": "Off",
+      "unknown": "Unavailable",
+      "excluded": "Excluded page"
+    },
+    "liveness": {
+      "notChecked": "Not checked",
+      "healthy": "Healthy",
+      "unknown": "Not verifiable"
+    },
+    "model": {
+      "notChecked": "Not checked",
+      "preflight": "Ready · preflight verified",
+      "loaded": "Ready · loaded verified",
+      "unavailable": "Not ready · unavailable",
+      "notReadyUnknown": "Not ready · unknown reason",
+      "legacy": "Not verifiable · legacy API",
+      "unknown": "Not verifiable"
+    },
+    "scope": {
+      "regular": "Manual check; this is not a verdict about any website.",
+      "excluded": "Excluded page. No API request was sent.",
+      "unavailable": "Check unavailable in this context. A regular, accessible page is required.",
+      "timeout": "The check timed out. No retry was sent automatically."
+    }
   }
 }
