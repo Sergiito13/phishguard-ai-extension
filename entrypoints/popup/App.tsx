@@ -51,7 +51,9 @@ function App() {
   const hasOpenedSettings = useRef(false);
 
   const [resultView, setResultView] = useState<ResultView>('summary');
-  const [popupView, setPopupView] = useState<PopupView | 'protection' | 'diagnostic'>('analysis');
+  const [popupView, setPopupView] = useState<PopupView | 'protection' | 'diagnostic' | 'lab'>(
+    'analysis',
+  );
 
   // Decide once per popup opening, after both the tab and the saved preference load.
   // React StrictMode can re-run effects in development; the ref prevents duplicates.
@@ -86,7 +88,9 @@ function App() {
   const isDetailsView = hasResult && resultView === 'details';
   const historyAvailable = website.historyContext !== undefined;
   const historyView = resolveHistoryView(
-    popupView === 'protection' || popupView === 'diagnostic' ? 'analysis' : popupView,
+    popupView === 'protection' || popupView === 'diagnostic' || popupView === 'lab'
+      ? 'analysis'
+      : popupView,
     website.historyContext,
   );
   const isProtectionView =
@@ -156,12 +160,13 @@ function App() {
       />
 
       <main className="popup-content">
-        {popupView === 'diagnostic' ? (
+        {popupView === 'lab' || popupView === 'diagnostic' ? (
           <DeferredView
             key={website.status === 'ready' ? website.revision : website.status}
             onBack={() => setPopupView('analysis')}
           >
             <ProtectionDiagnostics
+              lab={popupView === 'lab'}
               context={
                 website.status === 'ready' && website.historyContext
                   ? { ...website.historyContext, origin: new URL(website.url).origin }
@@ -239,6 +244,19 @@ function App() {
                 }}
               >
                 {t('diagnostic.title')}
+              </button>
+            )}
+            {!isDetailsView && (
+              <button
+                type="button"
+                className="settings-page__history-open"
+                style={{ marginBottom: 8 }}
+                onClick={() => {
+                  hasOpenedSettings.current = true;
+                  setPopupView('lab');
+                }}
+              >
+                {t('lab.title')}
               </button>
             )}
             {!isDetailsView && (

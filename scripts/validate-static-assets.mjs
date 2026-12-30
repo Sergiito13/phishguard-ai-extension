@@ -5,6 +5,7 @@ import console from 'node:console';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
+import sharp from 'sharp';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 execFileSync(process.execPath, [join(root, 'scripts', 'generate-popup-locales.mjs'), '--check']);
@@ -14,12 +15,24 @@ const fontPackage = join(root, 'node_modules', '@fontsource', 'geist-sans');
 const originalFlag = await readFile(
   join(root, 'node_modules', 'flag-icons', 'flags', '4x3', 'es.svg'),
 );
-const flag = await readFile(join(root, 'public', 'flags', 'es.png'));
-assert.ok(flag.length >= 24, 'Invalid PNG');
-assert.equal(flag.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-assert.equal(flag.readUInt32BE(16), 240);
-assert.equal(flag.readUInt32BE(20), 180);
-assert.ok(flag.length < originalFlag.length, 'Flag is not smaller than the original SVG');
+const flag = await readFile(join(root, 'public', 'flags', 'es.webp'));
+const flagBaseline = await readFile(join(root, 'assets', 'brand-source', 'es.png'));
+const metadata = await sharp(flag).metadata();
+assert.equal(metadata.format, 'webp');
+assert.equal(metadata.width, 240);
+assert.equal(metadata.height, 180);
+assert.ok(flag.length < flagBaseline.length, 'Lossless WebP must be smaller than the prior PNG');
+const pixels = await sharp(flag).ensureAlpha().raw().toBuffer();
+const baselinePixels = await sharp(flagBaseline).ensureAlpha().raw().toBuffer();
+const sourcePixels = await sharp(originalFlag)
+  .resize(240, 180, { fit: 'fill' })
+  .ensureAlpha()
+  .raw()
+  .toBuffer();
+assert.ok(
+  pixels.equals(baselinePixels) && pixels.equals(sourcePixels),
+  'Every flag pixel must be unchanged',
+);
 
 for (const browser of ['chrome-mv3', 'firefox-mv2']) {
   const directory = join(root, '.output', browser);
@@ -52,14 +65,14 @@ for (const browser of ['chrome-mv3', 'firefox-mv2']) {
     `${browser}: original Spanish SVG still bundled`,
   );
   assert.ok(
-    (await readFile(join(directory, 'flags', 'es.png'))).equals(flag),
-    `${browser}: missing or changed PNG`,
+    (await readFile(join(directory, 'flags', 'es.webp'))).equals(flag),
+    `${browser}: missing or changed lossless WebP`,
   );
   for (const license of ['geist-sans.txt', 'flag-icons.txt']) {
     const text = await readFile(join(directory, 'licenses', license), 'utf8');
     assert.ok(text.trim().length > 0, `${browser}: missing license ${license}`);
   }
   console.log(
-    `[PASS] ${browser}: four original WOFF2 fonts (${fontBytes} bytes), Spanish PNG (${flag.length} bytes), licenses`,
+    `[PASS] ${browser}: four original WOFF2 fonts (${fontBytes} bytes), Spanish lossless WebP (${flag.length} bytes), licenses`,
   );
 }

@@ -294,6 +294,19 @@
     "caution": "Precaución:",
     "disclaimer": "Una señal local no es un veredicto de phishing. Los recuentos se pueden solapar; no marcado no significa seguro."
   },
+  "lab": {
+    "title": "Laboratorio de protección",
+    "description": "Entradas simuladas, lógica local real. No se accede a webs, API, cuentas ni ajustes del navegador.",
+    "run": "Ejecutar pruebas demo",
+    "permission": "Permiso denegado",
+    "exclusion": "Página excluida (sin peticiones)",
+    "private": "Contexto privado (sin peticiones)",
+    "link": "Regla de aviso local",
+    "service": "Modelo no disponible (simulado)",
+    "pass": "Caso superado",
+    "failed": "Resultado inesperado",
+    "note": "Las señales de enlaces y respuestas de API son simuladas, no un análisis real. Superar las pruebas no confirma protección activa ni detecta phishing."
+  },
   "diagnostic": {
     "title": "Diagnóstico de protección",
     "description": "Comprobación manual de ajustes locales y disponibilidad de la API. No se envía la dirección de la página ni se solicita un análisis.",
