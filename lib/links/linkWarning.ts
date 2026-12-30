@@ -1,6 +1,6 @@
 import type { DestinationSignal } from './destinationSignals';
 import { normalizeOrigin } from '../analysis/normalizeOrigin';
-import logoMarkup from '../../public/brand/phishguard-icon-gradient.svg?raw';
+import logoMarkup from '../../assets/brand-source/phishguard-icon-gradient.svg?raw';
 import localEs from './destination-es.json';
 import localEn from './destination-en.json';
 

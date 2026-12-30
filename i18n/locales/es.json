@@ -293,5 +293,53 @@
     "context": "Contexto:",
     "caution": "Precaución:",
     "disclaimer": "Una señal local no es un veredicto de phishing. Los recuentos se pueden solapar; no marcado no significa seguro."
+  },
+  "diagnostic": {
+    "title": "Diagnóstico de protección",
+    "description": "Comprobación manual de ajustes locales y disponibilidad de la API. No se envía la dirección de la página ni se solicita un análisis.",
+    "check": "Comprobar protección",
+    "checking": "Comprobando…",
+    "idle": "Sin comprobación. Selecciona Comprobar protección.",
+    "changed": "La página, los permisos o los ajustes han cambiado. Realiza una nueva comprobación.",
+    "local": "Ajustes locales de protección",
+    "service": "API y modelo",
+    "livenessLabel": "Estado de la API",
+    "modelLabel": "Disponibilidad del modelo",
+    "reviewSettings": "Revisar ajustes de protección",
+    "note": "Activo significa que la opción en segundo plano y su permiso están confirmados, no que la página esté cubierta. La opción habilitada no confirma un análisis en curso. El diagnóstico no modifica circuito, caché ni historial y no es un veredicto de seguridad.",
+    "features": {
+      "background": "Análisis en segundo plano",
+      "automatic": "Analizar al abrir",
+      "links": "Protección de enlaces",
+      "warnings": "Avisos en página",
+      "notifications": "Notificaciones de amenazas"
+    },
+    "mode": {
+      "active": "Ajuste activo",
+      "optIn": "Opción habilitada",
+      "off": "Desactivado",
+      "unknown": "No disponible",
+      "excluded": "Página excluida"
+    },
+    "liveness": {
+      "notChecked": "No comprobado",
+      "healthy": "Operativa",
+      "unknown": "No comprobable"
+    },
+    "model": {
+      "notChecked": "No comprobado",
+      "preflight": "Listo · verificación previa",
+      "loaded": "Listo · carga verificada",
+      "unavailable": "No listo · no disponible",
+      "notReadyUnknown": "No listo · motivo desconocido",
+      "legacy": "No comprobable · API anterior",
+      "unknown": "No comprobable"
+    },
+    "scope": {
+      "regular": "Comprobación manual; no es un veredicto sobre ninguna web.",
+      "excluded": "Página excluida. No se envió ninguna petición a la API.",
+      "unavailable": "Comprobación no disponible en este contexto. Se requiere una página normal y accesible.",
+      "timeout": "Se agotó el tiempo de comprobación. No se ha reintentado automáticamente."
+    }
   }
 }
