@@ -1,11 +1,11 @@
-﻿import { defineConfig } from 'wxt';
+import { defineConfig } from 'wxt';
 import { enforceOptionalWarningOrigins } from './lib/preferences/manifestPermissions';
 
 export default defineConfig({
   modules: ['@wxt-dev/module-react', '@wxt-dev/auto-icons'],
 
   autoIcons: {
-    baseIconPath: 'public/brand/phishguard-app-icon.svg',
+    baseIconPath: 'assets/brand-source/phishguard-app-icon.svg',
     sizes: [16, 32, 48, 96, 128],
     developmentIndicator: false,
   },
