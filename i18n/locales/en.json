@@ -294,6 +294,19 @@
     "caution": "Caution:",
     "disclaimer": "A local signal is not a phishing verdict. Counts can overlap; not flagged does not mean safe."
   },
+  "lab": {
+    "title": "Protection lab",
+    "description": "Simulated inputs, real local logic. No website, API, account or browser setting is accessed.",
+    "run": "Run demo checks",
+    "permission": "Denied permission",
+    "exclusion": "Excluded page (no requests)",
+    "private": "Private context (no requests)",
+    "link": "Local warning rule",
+    "service": "Unavailable model (mock)",
+    "pass": "Fixture passed",
+    "failed": "Unexpected result",
+    "note": "The link signals and API responses are fixtures, not a live scan. Passing does not prove protection is active or detect phishing."
+  },
   "diagnostic": {
     "title": "Protection diagnostics",
     "description": "Manual, local check of protection settings and API availability. No page address or analysis is sent.",

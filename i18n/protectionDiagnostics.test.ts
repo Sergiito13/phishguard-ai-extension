@@ -18,3 +18,9 @@ it('localizes every diagnostic mode, API and readiness classification in EN and 
   expect(paths(en.diagnostic)).toContain('model.legacy');
   expect(paths(en.diagnostic)).toContain('scope.excluded');
 });
+
+it('localizes every protection lab label without exposing a live verdict', () => {
+  expect(Object.keys(en.lab).sort()).toEqual(Object.keys(es.lab).sort());
+  expect(Object.values(en.lab).every(Boolean)).toBe(true);
+  expect(Object.values(es.lab).every(Boolean)).toBe(true);
+});

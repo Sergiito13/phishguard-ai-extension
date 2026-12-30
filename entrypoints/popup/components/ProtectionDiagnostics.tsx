@@ -8,8 +8,17 @@ import {
   createProtectionDiagnosticSession,
 } from '../../../lib/diagnostics/protectionDiagnostics';
 import './ProtectionCenter.css';
+import { ProtectionLab } from './ProtectionLab';
 
-export function ProtectionDiagnostics({
+export function ProtectionDiagnostics(props: {
+  context: DiagnosticContext | undefined;
+  onBack: () => void;
+  onSettings: () => void;
+  lab?: boolean;
+}) {
+  return props.lab ? <ProtectionLab onBack={props.onBack} /> : <LiveDiagnostics {...props} />;
+}
+function LiveDiagnostics({
   context,
   onBack,
   onSettings,
