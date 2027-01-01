@@ -30,3 +30,14 @@ mock API; refuses to replace a busy port 8000): `bun run build`, then
 `node scripts/browser-validation/page-links.mjs`. It writes screenshots and a
 JSON result under ignored `.output/link-browser-validation/`. Production
 manifests retain optional permissions; only the isolated test copy grants them.
+The Protection Center's inspector is a read-only snapshot of eligible visible
+links (not an inventory of every anchor). It reports the number of listed links
+and distinct origins separately; repeated links reuse the origin verdict.
+Use the state filter to distinguish flagged, not flagged, pending, unavailable
+(including expired or failed responses), limit reached, and local cautions.
+A local caution can overlap a model state. Only flagged links or links with a
+local warning can be located. The current document URL, anchor, exact in-page
+href, visibility and warning are rechecked before highlighting; stale results
+require refresh. The inspector sends no additional analysis requests and stores
+no scan history. Excluded/unsupported links and links beyond the scanner limits
+may be omitted; no verdict is not a safe result.

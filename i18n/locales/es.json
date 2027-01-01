@@ -274,9 +274,10 @@
       "flagged": "Posible phishing",
       "cautions": "Con señales locales",
       "pending": "Pendientes",
-      "unavailable": "Sin veredicto"
+      "unavailable": "Sin veredicto",
+      "limited": "Límite alcanzado"
     },
-    "scope": "{{count}} enlaces visibles elegibles; hasta 150 enlaces y 20 orígenes.",
+    "scope": "{{count}} enlaces, {{origins}} orígenes. Un veredicto por origen. Hasta 150 enlaces y 20 orígenes; otros pueden quedar fuera.",
     "links": "Enlaces de esta página",
     "reviewOnly": "Solo revisión",
     "showAll": "Ver todos",

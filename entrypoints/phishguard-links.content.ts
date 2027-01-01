@@ -41,6 +41,7 @@ export default defineContentScript({
     const reviewed = new Map<string, number>();
     let pending: string[] = [];
     let snapshot = '';
+    let snapshotDocument = '';
     let locations: { anchor: HTMLAnchorElement; href: string; origin: string }[] = [];
     let highlight: HTMLDivElement | undefined;
     let highlightTimer: ReturnType<typeof setTimeout> | undefined;
@@ -77,6 +78,7 @@ export default defineContentScript({
       reviewed.clear();
       pending = [];
       snapshot = '';
+      snapshotDocument = '';
       locations = [];
       clearHighlight();
       flagged.clear();
@@ -301,6 +303,7 @@ export default defineContentScript({
       ) {
         if (data.type === PROTECTION_READ) {
           snapshot = crypto.randomUUID();
+          snapshotDocument = location.href;
           locations = collectPageLinks(document, exclusions).map((link) => ({
             ...link,
             href: link.anchor.href,
@@ -336,10 +339,16 @@ export default defineContentScript({
         const link = locate && locate.snapshot === snapshot && locations[locate.id];
         if (
           !link ||
+          snapshotDocument !== location.href ||
           link.anchor.href !== link.href ||
           exclusions.includes(link.origin) ||
           !collectPageLinks(document, exclusions).some((item) => item.anchor === link.anchor)
         ) {
+          sendResponse({ ok: false });
+          return false;
+        }
+        const model = flagged.get(link.origin);
+        if (!destinationVerdict(link, model && model.expiresAt > Date.now() ? model : undefined)) {
           sendResponse({ ok: false });
           return false;
         }

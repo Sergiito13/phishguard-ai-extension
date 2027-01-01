@@ -274,9 +274,10 @@
       "flagged": "Potential phishing",
       "cautions": "Local signals",
       "pending": "Pending",
-      "unavailable": "No verdict"
+      "unavailable": "No verdict",
+      "limited": "Review limit"
     },
-    "scope": "{{count}} eligible visible links; up to 150 links and 20 origins.",
+    "scope": "{{count}} links, {{origins}} origins. One verdict per origin. Up to 150 links and 20 origins; others may be omitted.",
     "links": "Links on this page",
     "reviewOnly": "Review only",
     "showAll": "Show all",

@@ -69,13 +69,10 @@
   font-size: 11px;
   color: var(--text-secondary);
 }
-.protection__stat--flagged strong,
-.protection__badge--flagged {
+.protection__stat--flagged strong {
   color: var(--status-danger);
 }
 .protection__stat--cautions strong,
-.protection__badge--unavailable,
-.protection__badge--limited,
 .protection__signal {
   color: var(--status-warning);
 }
@@ -159,4 +156,10 @@
 }
 .diagnostic-service {
   margin-top: 8px;
+}
+
+.protection__filter {
+  max-width: 55%;
+  min-width: 0;
+  color-scheme: dark;
 }

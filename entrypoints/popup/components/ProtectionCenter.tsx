@@ -6,6 +6,10 @@ import {
   PROTECTION_LOCATE,
   parseProtectionSnapshot,
   protectionCounts,
+  filterProtectionRows,
+  canLocateProtectionRow,
+  MODEL_STATES,
+  type ProtectionFilter,
   type ProtectionSnapshot,
 } from '../../../lib/links/protectionCenter';
 import type { HistoryContext } from '../../../lib/history/historyAccess';
@@ -26,7 +30,7 @@ export function ProtectionCenter({
   const { t } = useTranslation();
   const [snapshot, setSnapshot] = useState<ProtectionSnapshot>();
   const [status, setStatus] = useState<'loading' | 'unavailable' | 'ready' | 'changed'>('loading');
-  const [filter, setFilter] = useState<'risk' | 'all'>('risk');
+  const [filter, setFilter] = useState<ProtectionFilter>('risk');
   const revision = useRef(0);
   const tabId = context.tabId;
   const windowId = context.windowId;
@@ -104,14 +108,7 @@ export function ProtectionCenter({
     }
   }
   const counts = snapshot && protectionCounts(snapshot.rows);
-  const rows = snapshot?.rows.filter(
-    (row) =>
-      filter === 'all' ||
-      row.state === 'flagged' ||
-      row.signals.length > 0 ||
-      row.state === 'unavailable' ||
-      row.state === 'limited',
-  );
+  const rows = snapshot && filterProtectionRows(snapshot.rows, filter);
   return (
     <section className="protection" aria-label={t('protection.title')}>
       <div className="protection__heading">
@@ -142,7 +139,9 @@ export function ProtectionCenter({
       {snapshot && counts && (
         <>
           <div className="protection__stats">
-            {(['reviewed', 'flagged', 'cautions', 'pending', 'unavailable'] as const).map((key) => (
+            {(
+              ['reviewed', 'flagged', 'cautions', 'pending', 'unavailable', 'limited'] as const
+            ).map((key) => (
               <div className={'protection__stat protection__stat--' + key} key={key}>
                 <strong>{counts[key]}</strong>
                 <span>{t('protection.count.' + key)}</span>
@@ -150,17 +149,26 @@ export function ProtectionCenter({
             ))}
           </div>
           <p className="protection__muted">
-            {t('protection.scope', { count: snapshot.rows.length })}
+            {t('protection.scope', { count: snapshot.rows.length, origins: counts.origins })}
           </p>
           <div className="protection__heading">
             <h3>{t('protection.links')}</h3>
-            <button
-              type="button"
-              className="protection__button"
-              onClick={() => setFilter(filter === 'all' ? 'risk' : 'all')}
+            <select
+              className="protection__button protection__filter"
+              aria-label={t('protection.links')}
+              value={filter}
+              onChange={(event) => setFilter(event.target.value as ProtectionFilter)}
             >
-              {t(filter === 'all' ? 'protection.reviewOnly' : 'protection.showAll')}
-            </button>
+              {['risk', 'all', 'cautions', ...MODEL_STATES].map((state) => (
+                <option key={state} value={state}>
+                  {t(
+                    'protection.' +
+                      ({ risk: 'reviewOnly', all: 'showAll', cautions: 'count.cautions' }[state] ??
+                        'state.' + state),
+                  )}
+                </option>
+              ))}{' '}
+            </select>
           </div>
           {rows?.length === 0 && <p role="status">{t('protection.empty')}</p>}
           <div className="protection__list">
@@ -168,13 +176,15 @@ export function ProtectionCenter({
               <article className="protection__card" key={row.id}>
                 <div className="protection__heading">
                   <strong className="protection__origin">{row.origin}</strong>
-                  <button
-                    className="protection__button"
-                    onClick={() => void locate(row.id)}
-                    aria-label={t('protection.locateN', { number: row.id + 1 })}
-                  >
-                    {t('protection.locate')}
-                  </button>
+                  {canLocateProtectionRow(row) && (
+                    <button
+                      className="protection__button"
+                      onClick={() => void locate(row.id)}
+                      aria-label={t('protection.locateN', { number: row.id + 1 })}
+                    >
+                      {t('protection.locate')}
+                    </button>
+                  )}
                 </div>
                 <span className={'protection__badge protection__badge--' + row.state}>
                   #{row.id + 1} · {t('protection.state.' + row.state)}
