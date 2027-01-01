@@ -5,6 +5,8 @@ import {
   parseProtectionRequest,
   parseProtectionSnapshot,
   protectionCounts,
+  filterProtectionRows,
+  canLocateProtectionRow,
 } from './protectionCenter';
 import { modelVerdict } from './linkDom';
 const nonce = '12345678-1234-1234-1234-123456789abc';
@@ -90,8 +92,35 @@ describe('tab protection center privacy and bounds', () => {
       flagged: 1,
       cautions: 2,
       pending: 1,
-      unavailable: 2,
+      unavailable: 1,
+      limited: 1,
+      origins: 1,
+      notFlagged: 1,
     });
+  });
+  it('filters exact model states without treating unavailable links as safe', () => {
+    const rows = parseProtectionSnapshot({
+      ...snapshot,
+      rows: [
+        row,
+        { ...row, id: 1, state: 'flagged', signals: [] },
+        { ...row, id: 2, state: 'pending', signals: ['sharedHosting'] },
+        { ...row, id: 3, state: 'unavailable', signals: [] },
+        { ...row, id: 4, state: 'limited', signals: [] },
+      ],
+    })!.rows;
+    for (const [filter, expected] of [
+      ['flagged', [1]],
+      ['notFlagged', [0]],
+      ['pending', [2]],
+      ['unavailable', [3]],
+      ['limited', [4]],
+      ['cautions', [0]],
+      ['all', [0, 1, 2, 3, 4]],
+    ] as const) {
+      expect(filterProtectionRows(rows, filter).map((item) => item.id)).toEqual(expected);
+    }
+    expect(rows.filter(canLocateProtectionRow).map((item) => item.id)).toEqual([0, 1]);
   });
   it('accepts genuine not-flagged and flagged model results but not invalid or failed API results', () => {
     const result = {

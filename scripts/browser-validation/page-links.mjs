@@ -320,13 +320,13 @@ try {
   await screenshot(popup, 'popup-inicio');
   const beforeCenter = calls.length;
   await clickText(popup, 'Centro de protección');
-  await until(() => evalJs(popup, "document.querySelectorAll('.protection__stat').length===5"));
+  await until(() => evalJs(popup, "document.querySelectorAll('.protection__stat').length===6"));
   assert.deepEqual(
     await evalJs(
       popup,
       "[...document.querySelectorAll('.protection__stat strong')].map(e=>Number(e.textContent))",
     ),
-    [2, 1, 0, 0, 0],
+    [2, 1, 0, 0, 0, 0],
   );
   assert.ok((await evalJs(popup, 'document.body.innerText')).includes('Posible phishing'));
   assert.ok(!(await evalJs(popup, 'document.body.innerText')).includes('private-fixture'));
@@ -336,7 +336,34 @@ try {
     "document.querySelector('.protection__list').scrollIntoView({block:'start'})",
   );
   await screenshot(popup, 'centro-proteccion-detalle');
-  await clickText(popup, 'Ver todos');
+  async function selectFilter(value, target = popup) {
+    await evalJs(
+      target,
+      `(()=>{const s=document.querySelector('.protection__filter');s.value=${JSON.stringify(value)};s.dispatchEvent(new Event('change',{bubbles:true}));})()`,
+    );
+  }
+  await selectFilter('notFlagged');
+  await until(() =>
+    evalJs(
+      popup,
+      "document.querySelectorAll('.protection__list article').length===1 && !document.querySelector('.protection__list article button')",
+    ),
+  );
+  await selectFilter('pending');
+  await until(() =>
+    evalJs(popup, "document.querySelectorAll('.protection__list article').length===0"),
+  );
+  await selectFilter('flagged');
+  await until(() =>
+    evalJs(
+      popup,
+      "document.querySelectorAll('.protection__list article').length===1 && !!document.querySelector('.protection__list article button')",
+    ),
+  );
+  await selectFilter('all');
+  await until(() =>
+    evalJs(popup, "document.querySelectorAll('.protection__list article').length===2"),
+  );
   assert.equal(await evalJs(popup, "document.querySelectorAll('.protection__card').length"), 2);
   await screenshot(popup, 'centro-todos');
   await evalJs(popup, "document.querySelector('.protection__card button').click()").catch(
@@ -470,7 +497,7 @@ try {
   const beforeCautions = calls.length;
   await clickText(cautionsPopup, 'Centro de protección');
   await until(() =>
-    evalJs(cautionsPopup, "document.querySelectorAll('.protection__stat').length===5"),
+    evalJs(cautionsPopup, "document.querySelectorAll('.protection__stat').length===6"),
   );
   const counts = await evalJs(
     cautionsPopup,
@@ -479,6 +506,20 @@ try {
   assert.ok(counts[2] >= 5, 'Local cautions remain visible when the API fails');
   assert.ok(counts[4] > 0, 'No invented verdict for unavailable model');
   await screenshot(cautionsPopup, 'centro-cautelas-api');
+  await selectFilter('unavailable', cautionsPopup);
+  await until(() =>
+    evalJs(
+      cautionsPopup,
+      `document.querySelectorAll('.protection__badge--unavailable').length===${counts[4]}`,
+    ),
+  );
+  await selectFilter('cautions', cautionsPopup);
+  await until(() =>
+    evalJs(
+      cautionsPopup,
+      `document.querySelectorAll('.protection__list article').length===${counts[2]}`,
+    ),
+  );
   await evalJs(
     cautionsPopup,
     "document.querySelector('.protection__list').scrollIntoView({block:'start'})",

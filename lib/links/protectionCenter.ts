@@ -104,14 +104,37 @@ export function parseProtectionSnapshot(value: unknown): ProtectionSnapshot | un
   }
   return { ok: true, snapshot: data.snapshot, rows };
 }
+export type ProtectionFilter = ModelState | 'all' | 'risk' | 'cautions';
+
+export function canLocateProtectionRow(row: ProtectionRow) {
+  return row.state === 'flagged' || row.signals.some((signal) => signal !== 'sharedHosting');
+}
+
+export function filterProtectionRows(rows: readonly ProtectionRow[], filter: ProtectionFilter) {
+  return rows.filter((row) => {
+    if (filter === 'all') return true;
+    if (filter === 'risk')
+      return canLocateProtectionRow(row) || row.state === 'unavailable' || row.state === 'limited';
+    if (filter === 'cautions') return row.signals.some((signal) => signal !== 'sharedHosting');
+    return row.state === filter;
+  });
+}
+
 export function protectionCounts(rows: readonly ProtectionRow[]) {
-  const counts = { reviewed: 0, flagged: 0, cautions: 0, pending: 0, unavailable: 0 };
+  const counts = {
+    reviewed: 0,
+    flagged: 0,
+    cautions: 0,
+    pending: 0,
+    unavailable: 0,
+    limited: 0,
+    origins: new Set(rows.map((row) => row.origin)).size,
+    notFlagged: 0,
+  };
   for (const row of rows) {
+    counts[row.state]++;
     if (row.state === 'flagged' || row.state === 'notFlagged') counts.reviewed++;
-    if (row.state === 'flagged') counts.flagged++;
     if (row.signals.some((signal) => signal !== 'sharedHosting')) counts.cautions++;
-    if (row.state === 'pending') counts.pending++;
-    if (row.state === 'unavailable' || row.state === 'limited') counts.unavailable++;
   }
   return counts;
 }
