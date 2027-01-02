@@ -12,8 +12,9 @@ const bundle = Object.fromEntries(
     );
     const signals = JSON.parse(
       readFileSync(new URL('lib/links/destination-' + lang + '.json', root), 'utf8'),
-    ).link.signals;
-    locale.protection.signals = signals;
+    );
+    locale.protection.signals = signals.link.signals;
+    locale.destinationCopy = signals;
     return [lang, { translation: locale }];
   }),
 );

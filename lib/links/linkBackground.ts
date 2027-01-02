@@ -1,7 +1,14 @@
 import { browser } from 'wxt/browser';
 import { isPopupSender, matchesHistoryContext } from '../history/historyAccess';
-import { PROTECTION_READ, PROTECTION_LOCATE, parseProtectionRequest } from './protectionCenter';
+import {
+  PROTECTION_READ,
+  PROTECTION_LOCATE,
+  PROTECTION_FORMS,
+  parseProtectionRequest,
+  parseFormSnapshot,
+} from './protectionCenter';
 import type { AnalysisCoordinator } from '../analysis/analysisCoordinator';
+import type { LinkCopy } from './linkWarning';
 import { analysisPrivacy } from '../analysis/analysisContext';
 import { normalizeOrigin } from '../analysis/normalizeOrigin';
 import { INTERFACE_LANGUAGE_KEY } from '../preferences/analysisPreferences';
@@ -34,6 +41,7 @@ export function installLinkBackground(
   prepare: () => Promise<void> | undefined,
   capture: () => number | undefined,
   current: (ticket: number | undefined) => boolean,
+  getCopy: (language: string) => Promise<LinkCopy>,
 ) {
   if (browser.extension.inIncognitoContext) return () => undefined;
   const sessions = new Map<number, Session>();
@@ -124,6 +132,11 @@ export function installLinkBackground(
         busy: false,
       };
       sessions.set(tabId, session);
+      const copy = await getCopy(prefs.language);
+      if (!(await stillCurrent(tabId, session, capture()))) {
+        if (sessions.get(tabId) === session) stop(tabId);
+        return;
+      }
       await browser.scripting.executeScript({
         target: { tabId, allFrames: false },
         files: ['/content-scripts/phishguard-links.js'],
@@ -140,6 +153,7 @@ export function installLinkBackground(
           origin: session.origin,
           exclusions: prefs.exclusions,
           language: prefs.language,
+          copy,
         },
         { frameId: 0 },
       );
@@ -217,7 +231,7 @@ export function installLinkBackground(
   });
   browser.runtime.onMessage.addListener((value: unknown, sender, sendResponse) => {
     const type = value && typeof value === 'object' && (value as Record<string, unknown>).type;
-    if (type !== PROTECTION_READ && type !== PROTECTION_LOCATE) return;
+    if (type !== PROTECTION_READ && type !== PROTECTION_LOCATE && type !== PROTECTION_FORMS) return;
     const request = parseProtectionRequest(value);
     if (
       !request ||
@@ -232,10 +246,13 @@ export function installLinkBackground(
       sendResponse({ ok: false });
       return false;
     }
+    let formDocument: string | undefined;
     const active = async () => {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
       return (
         matchesHistoryContext(request, tab, browser.extension.inIncognitoContext) &&
+        (request.type !== PROTECTION_FORMS ||
+          Boolean(tab?.url && (formDocument ??= tab.url) === tab.url)) &&
         (await stillCurrent(request.tabId, session, ticket))
       );
     };
@@ -255,7 +272,9 @@ export function installLinkBackground(
         if (!(await active())) return { ok: false };
         // Reply is projected by the authorized top-frame script and validated by the
         // popup before rendering; no other extension or webpage can supply it.
-        return reply ?? { ok: false };
+        return (
+          (request.type === PROTECTION_FORMS ? parseFormSnapshot(reply) : reply) ?? { ok: false }
+        );
       } catch {
         return { ok: false };
       }

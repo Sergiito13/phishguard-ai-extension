@@ -4,6 +4,9 @@ import { browser } from 'wxt/browser';
 import {
   PROTECTION_READ,
   PROTECTION_LOCATE,
+  PROTECTION_FORMS,
+  parseFormSnapshot,
+  type FormSnapshot,
   parseProtectionSnapshot,
   protectionCounts,
   filterProtectionRows,
@@ -31,6 +34,7 @@ export function ProtectionCenter({
   const [snapshot, setSnapshot] = useState<ProtectionSnapshot>();
   const [status, setStatus] = useState<'loading' | 'unavailable' | 'ready' | 'changed'>('loading');
   const [filter, setFilter] = useState<ProtectionFilter>('risk');
+  const [forms, setForms] = useState<FormSnapshot | 'checking' | 'unavailable'>();
   const revision = useRef(0);
   const tabId = context.tabId;
   const windowId = context.windowId;
@@ -51,7 +55,23 @@ export function ProtectionCenter({
       if (revision.current === request) setStatus('unavailable');
     }
   }, [tabId, windowId, origin]);
+  async function inspectForms() {
+    const request = revision.current;
+    setForms('checking');
+    try {
+      const result = await browser.runtime.sendMessage({
+        type: PROTECTION_FORMS,
+        tabId,
+        windowId,
+        origin,
+      });
+      if (revision.current === request) setForms(parseFormSnapshot(result) ?? 'unavailable');
+    } catch {
+      if (revision.current === request) setForms('unavailable');
+    }
+  }
   function refresh() {
+    setForms(undefined);
     setSnapshot(undefined);
     setStatus('loading');
     void load();
@@ -63,6 +83,7 @@ export function ProtectionCenter({
     });
     const invalidate = () => {
       revision.current++;
+      setForms(undefined);
       setSnapshot(undefined);
       setStatus('changed');
     };
@@ -102,6 +123,7 @@ export function ProtectionCenter({
       else throw new Error('stale');
     } catch {
       if (revision.current === request) {
+        setForms(undefined);
         setSnapshot(undefined);
         setStatus('changed');
       }
@@ -138,6 +160,31 @@ export function ProtectionCenter({
       {status === 'changed' && <p role="status">{t('protection.changed')}</p>}
       {snapshot && counts && (
         <>
+          <div className="protection__heading">
+            <h3>{t('protection.forms.title')}</h3>
+            <button
+              type="button"
+              className="protection__button"
+              disabled={forms === 'checking'}
+              onClick={() => void inspectForms()}
+            >
+              {t('protection.forms.inspect')}
+            </button>
+          </div>
+          <p className="protection__muted">{t('protection.forms.scope')}</p>
+          {forms === 'checking' && <p role="status">{t('protection.loading')}</p>}
+          {forms === 'unavailable' && <p role="status">{t('protection.changed')}</p>}
+          {typeof forms === 'object' && (
+            <p role="status" className="protection__muted">
+              {t('protection.forms.result', {
+                count: forms.forms,
+                http: forms.http,
+                crossOrigin: forms.crossOrigin,
+                unknown: forms.unknown,
+              })}{' '}
+              {forms.limited && t('protection.forms.limited')}
+            </p>
+          )}
           <div className="protection__stats">
             {(
               ['reviewed', 'flagged', 'cautions', 'pending', 'unavailable', 'limited'] as const

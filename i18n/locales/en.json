@@ -278,6 +278,13 @@
       "limited": "Review limit"
     },
     "scope": "{{count}} links, {{origins}} origins. One verdict per origin. Up to 150 links and 20 origins; others may be omitted.",
+    "forms": {
+      "title": "Login forms",
+      "inspect": "Inspect forms",
+      "scope": "Declared actions of forms with a visible password field only. No field data read or form submitted. HTTP or a different origin are cautions, not confirmed phishing; legitimate SSO may use another origin. Does not cover JavaScript, iframes or alternative button destinations.",
+      "result": "Forms: {{count}}. HTTP page or destination: {{http}}. Different origin: {{crossOrigin}}. Unknown destination: {{unknown}}. Counts overlap; zero cautions does not mean safe.",
+      "limited": "Limited to 500 fields and 40 forms."
+    },
     "links": "Links on this page",
     "reviewOnly": "Review only",
     "showAll": "Show all",

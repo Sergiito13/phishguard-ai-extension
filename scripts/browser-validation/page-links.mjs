@@ -35,6 +35,15 @@ const risk = `http://127.0.0.1:${base + 1}`;
 const safe = `http://127.0.0.1:${base + 2}`;
 const failureOrigin = `http://127.0.0.1:${base + 3}`;
 const calls = [];
+let submitted = 0;
+const loginHtml =
+  '<!doctype html><meta charset="utf-8"><title>Local form fixture</title><h1>Local synthetic forms</h1>' +
+  '<form action="/submit?private-action"><input type=password name=credential value=private-password></form>' +
+  '<form action="https://login.example.invalid/secret?private-action"><input type=password name=credential value=private-password>' +
+  '<input type=password></form>' +
+  '<form action="mailto:private@example.invalid"><input type=password></form>' +
+  '<form hidden action="/submit"><input type=password></form>' +
+  '<form action="/submit"><input type=text></form>';
 const servers = [];
 let child;
 const connections = [];
@@ -182,15 +191,18 @@ try {
     });
   });
   await listen(base, (req, res) => {
+    if (req.url?.startsWith('/submit')) submitted++;
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(
-      req.url?.startsWith('/empty')
-        ? '<title>Empty fixture</title><p>No links</p>'
-        : req.url?.startsWith('/intelligence')
-          ? intelligenceHtml
-          : req.url?.startsWith('/failure')
-            ? `<title>Unavailable API fixture</title><a href="${failureOrigin}/test?x=private">Test unavailable</a>`
-            : html,
+      req.url?.startsWith('/forms')
+        ? loginHtml
+        : req.url?.startsWith('/empty')
+          ? '<title>Empty fixture</title><p>No links</p>'
+          : req.url?.startsWith('/intelligence')
+            ? intelligenceHtml
+            : req.url?.startsWith('/failure')
+              ? `<title>Unavailable API fixture</title><a href="${failureOrigin}/test?x=private">Test unavailable</a>`
+              : html,
     );
   });
   for (const port of [base + 1, base + 2])
@@ -530,6 +542,43 @@ try {
   assert.equal(calls.length, beforeCautions);
   await closePopup(cautionsPopup);
 
+  // Manual local form inspection on a document with no links: no API work.
+  const beforeForms = calls.length;
+  await page('Page.navigate', { url: mail + '/forms' });
+  await until(() => evalJs(page, "document.title === 'Local form fixture'"));
+  await delay(800);
+  const formPopup = await openPopup();
+  await clickText(formPopup, 'Centro de protección');
+  await until(() =>
+    evalJs(formPopup, "document.querySelectorAll('.protection__stat').length === 6"),
+  );
+  assert.ok(!(await evalJs(formPopup, 'document.body.innerText')).includes('Formularios: 3'));
+  await clickText(formPopup, 'Inspeccionar formularios');
+  const summary = await until(async () => {
+    const body = await evalJs(formPopup, 'document.body.innerText');
+    return body.includes('Formularios: 3') ? body : false;
+  });
+  assert.ok(summary.includes('Página o destino HTTP: 3'));
+  assert.ok(summary.includes('Otro origen: 1'));
+  assert.ok(summary.includes('Destino no determinado: 1'));
+  for (const secret of [
+    'private-action',
+    'private-password',
+    'credential',
+    'login.example.invalid',
+  ])
+    assert.ok(!summary.includes(secret), 'Form metadata never appears in popup');
+  assert.equal(submitted, 0, 'No submit or destination visit');
+  assert.equal(calls.length, beforeForms, 'Form inspection sent no analysis requests');
+  assert.equal(
+    await evalJs(page, "document.querySelector('input[type=password]').value"),
+    'private-password',
+  );
+  await screenshot(formPopup, 'inspector-formularios');
+  // Opt-out clears the snapshot; no stale results.
+  await evalJs(bg, "chrome.storage.local.set({'phishguard:pageLinkScanEnabled':false})");
+  await until(() => evalJs(formPopup, "!document.body.innerText.includes('Formularios: 3')"));
+  await closePopup(formPopup);
   // The fixture's earlier 503 activated the real cooldown. Observe its recovery
   // naturally (no mocking or modifying the circuit breaker).
   await evalJs(
@@ -602,6 +651,14 @@ try {
         requests: calls,
         productionManifestUntouched: true,
         isolatedTestProfile: true,
+        formInspector: {
+          forms: 3,
+          http: 3,
+          crossOrigin: 1,
+          unknown: 1,
+          newAnalysisRequests: 0,
+          submissions: 0,
+        },
       },
       null,
       2,

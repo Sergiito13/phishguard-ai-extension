@@ -4,6 +4,16 @@ import type { DestinationSignal } from './destinationSignals';
 
 export const PROTECTION_READ = 'phishguard:links:center';
 export const PROTECTION_LOCATE = 'phishguard:links:locate';
+export const PROTECTION_FORMS = 'phishguard:forms:inspect';
+export const MAX_FORMS = 40;
+export interface FormSnapshot {
+  ok: true;
+  forms: number;
+  http: number;
+  crossOrigin: number;
+  unknown: number;
+  limited: boolean;
+}
 export const MODEL_STATES = ['flagged', 'notFlagged', 'pending', 'unavailable', 'limited'] as const;
 export type ModelState = (typeof MODEL_STATES)[number];
 const SIGNALS: readonly DestinationSignal[] = [
@@ -28,7 +38,7 @@ export interface ProtectionSnapshot {
 }
 type Locate = { snapshot: string; id: number };
 export type ProtectionRequest = {
-  type: typeof PROTECTION_READ | typeof PROTECTION_LOCATE;
+  type: typeof PROTECTION_READ | typeof PROTECTION_LOCATE | typeof PROTECTION_FORMS;
   tabId: number;
   windowId: number;
   origin: string;
@@ -48,6 +58,32 @@ const originOnly = (value: unknown): value is string => {
   const parsed = normalizeOrigin(value);
   return parsed.ok && parsed.origin === value;
 };
+/** Only bounded counters may leave the content script. */
+export function parseFormSnapshot(value: unknown): FormSnapshot | undefined {
+  const data = record(value);
+  if (
+    !data ||
+    data.ok !== true ||
+    !id(data.forms) ||
+    data.forms > MAX_FORMS ||
+    !id(data.http) ||
+    data.http > data.forms ||
+    !id(data.crossOrigin) ||
+    data.crossOrigin > data.forms ||
+    !id(data.unknown) ||
+    data.unknown > data.forms ||
+    typeof data.limited !== 'boolean'
+  )
+    return;
+  return {
+    ok: true,
+    forms: data.forms,
+    http: data.http,
+    crossOrigin: data.crossOrigin,
+    unknown: data.unknown,
+    limited: data.limited,
+  };
+}
 export function parseLocate(value: unknown): Locate | undefined {
   const data = record(value);
   if (!data || !uuid(data.snapshot) || !id(data.id) || data.id >= MAX_PAGE_LINKS) return;
@@ -56,18 +92,12 @@ export function parseLocate(value: unknown): Locate | undefined {
 export function parseProtectionRequest(value: unknown): ProtectionRequest | undefined {
   const data = record(value);
   if (!data || !id(data.tabId) || !id(data.windowId) || !originOnly(data.origin)) return;
-  if (data.type === PROTECTION_READ)
-    return { type: data.type, tabId: data.tabId, windowId: data.windowId, origin: data.origin };
+  const context = { tabId: data.tabId, windowId: data.windowId, origin: data.origin };
+  if (data.type === PROTECTION_READ || data.type === PROTECTION_FORMS)
+    return { type: data.type, ...context };
   if (data.type === PROTECTION_LOCATE) {
     const locate = parseLocate(data.locate);
-    if (locate)
-      return {
-        type: data.type,
-        tabId: data.tabId,
-        windowId: data.windowId,
-        origin: data.origin,
-        locate,
-      };
+    if (locate) return { type: data.type, ...context, locate };
   }
 }
 

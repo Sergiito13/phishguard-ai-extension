@@ -41,3 +41,29 @@ href, visibility and warning are rechecked before highlighting; stale results
 require refresh. The inspector sends no additional analysis requests and stores
 no scan history. Excluded/unsupported links and links beyond the scanner limits
 may be omitted; no verdict is not a safe result.
+
+## Manual login-form inspection
+
+With the existing page-link opt-in and optional permissions active, open the
+Protection Center and explicitly select **Inspect forms**. Only visible,
+enabled password input metadata and the associated form's declared action
+are checked in the active top document. No password value, field name, text,
+destination URL or origin is returned; the popup shows bounded counts only.
+HTTP page/destination and a different origin are local cautions, not model
+verdicts. SSO can legitimately use a different origin. Unknown destinations
+are reported separately; zero cautions is not evidence of safety.
+
+This snapshot does not inspect JavaScript handlers, submitter action overrides,
+iframes, shadow roots or fields without a visible password input. It examines
+at most 500 inputs and 40 candidate forms (duplicates counted once), respects
+source and declared destination exclusions, and is discarded on tab navigation,
+popup close, opt-out or permission change. No submission, destination visit,
+extra analysis/API request, persistent result, notification or new permission.
+The original page is not modified.
+
+The existing extension-local compressed translation resource is reused by the
+background for warning/link copy instead of duplicating both languages in each
+independent runtime bundle. The form button makes no resource/network request
+beyond its local extension message; the background's packaged-resource load
+is cached in memory. An unavailable local dictionary prevents a new link scan;
+ordinary warning delivery has an English offline fallback.
