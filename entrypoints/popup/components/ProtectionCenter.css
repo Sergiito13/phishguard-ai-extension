@@ -119,18 +119,6 @@
 .protection__signal {
   font-weight: 600;
 }
-.protection-launch {
-  margin-top: 12px;
-  width: 100%;
-  padding: 10px;
-  border: 1px solid var(--border-hover);
-  border-radius: var(--radius-md);
-  background: var(--glass-background);
-  color: var(--brand-primary);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
 
 .diagnostic-rows {
   display: grid;

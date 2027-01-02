@@ -7,12 +7,19 @@ import {
   positionLinkBadge,
   showLinkWarning,
   type LinkVerdict,
+  type LinkCopy,
 } from '../lib/links/linkWarning';
 import { normalizeOrigin } from '../lib/analysis/normalizeOrigin';
 import { isWarningSender, warningBackgroundUrls } from '../lib/analysis/warningMessages';
 import { collectPageLinks, destinationVerdict, modelVerdict } from '../lib/links/linkDom';
 import { inspectDestination } from '../lib/links/destinationSignals';
-import { PROTECTION_READ, PROTECTION_LOCATE, parseLocate } from '../lib/links/protectionCenter';
+import { inspectLoginForms } from '../lib/links/formInspector';
+import {
+  PROTECTION_READ,
+  PROTECTION_LOCATE,
+  PROTECTION_FORMS,
+  parseLocate,
+} from '../lib/links/protectionCenter';
 import {
   LINK_BATCH_REQUEST,
   LINK_START,
@@ -33,6 +40,7 @@ export default defineContentScript({
     let token = '';
     let exclusions: string[] = [];
     let language = 'en';
+    let copy: LinkCopy | undefined;
     let lifecycle: AbortController | undefined;
     let host: HTMLDivElement | undefined;
     let shadow: ShadowRoot | undefined;
@@ -83,6 +91,7 @@ export default defineContentScript({
       clearHighlight();
       flagged.clear();
       token = '';
+      copy = undefined;
       busy = false;
     }
     function ensureOverlay() {
@@ -120,12 +129,12 @@ export default defineContentScript({
           mark = document.createElement('div');
           mark.style.cssText =
             'position:absolute;box-sizing:border-box;pointer-events:none;border-bottom:2px dashed #e77984;';
-          mark.append(linkBadge(language, verdict.score === undefined));
+          mark.append(linkBadge(copy!, verdict.score === undefined));
           localMarks.set(anchor, verdict.score === undefined);
           ensureOverlay().append(mark);
           marks.set(anchor, mark);
         } else if (localMarks.get(anchor) !== (verdict.score === undefined)) {
-          mark.replaceChildren(linkBadge(language, verdict.score === undefined));
+          mark.replaceChildren(linkBadge(copy!, verdict.score === undefined));
           localMarks.set(anchor, verdict.score === undefined);
         }
       }
@@ -236,7 +245,7 @@ export default defineContentScript({
       tooltip.setAttribute('role', 'tooltip');
       tooltip.style.cssText =
         'position:absolute;width:min(330px,calc(100vw - 16px));pointer-events:none;';
-      tooltip.append(linkResultCard(marked.verdict, language));
+      tooltip.append(linkResultCard(marked.verdict, language, copy!));
       const r = marked.anchor.getBoundingClientRect();
       ensureOverlay().append(tooltip);
       const width = tooltip.offsetWidth;
@@ -270,6 +279,7 @@ export default defineContentScript({
         marked.anchor,
         marked.verdict,
         language,
+        copy!,
         newTab,
         () => token === before && !lifecycle?.signal.aborted,
       );
@@ -295,12 +305,18 @@ export default defineContentScript({
         return;
       const data = value as Record<string, unknown>;
       if (
-        (data.type === PROTECTION_READ || data.type === PROTECTION_LOCATE) &&
+        (data.type === PROTECTION_READ ||
+          data.type === PROTECTION_LOCATE ||
+          data.type === PROTECTION_FORMS) &&
         token &&
         data.token === token &&
         data.origin === location.origin &&
         !lifecycle?.signal.aborted
       ) {
+        if (data.type === PROTECTION_FORMS) {
+          sendResponse(inspectLoginForms(document, exclusions) ?? { ok: false });
+          return false;
+        }
         if (data.type === PROTECTION_READ) {
           snapshot = crypto.randomUUID();
           snapshotDocument = location.href;
@@ -380,12 +396,15 @@ export default defineContentScript({
         data.type !== LINK_START ||
         data.origin !== location.origin ||
         typeof data.token !== 'string' ||
-        typeof data.language !== 'string'
+        typeof data.language !== 'string' ||
+        !data.copy ||
+        typeof data.copy !== 'object'
       )
         return;
       clear();
       token = data.token;
       language = data.language.toLowerCase();
+      copy = data.copy as LinkCopy;
       exclusions = exclusionsFromStorage(data.exclusions);
       if (exclusions.includes(location.origin)) {
         clear();

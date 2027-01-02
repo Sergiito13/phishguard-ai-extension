@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnalysisCoordinator } from '../analysis/analysisCoordinator';
 import { LINK_SCAN_ENABLED, LINK_SCAN_EXCLUSIONS, LINK_BATCH_REQUEST } from './linkBatch';
 import { installLinkBackground } from './linkBackground';
+import { strings } from './linkWarning';
 
 const fake = vi.hoisted(() => {
   const listeners: Record<string, ((...args: unknown[]) => unknown)[]> = {};
@@ -72,6 +73,7 @@ function install() {
     async () => undefined,
     () => 1,
     (ticket) => ticket === 1,
+    async (language) => strings(language),
   );
   return analyze;
 }
@@ -186,6 +188,47 @@ describe('protection center session boundary', () => {
     expect(await center({ ...request, origin: 'https://other.invalid' })).toEqual({ ok: false });
     fake.tab.incognito = true;
     expect(await center(request)).toEqual({ ok: false });
+  });
+  it('only reads form metadata after explicit popup request; strips unexpected fields, no analysis', async () => {
+    fake.storage[LINK_SCAN_ENABLED] = true;
+    const analyze = install();
+    const token = await startToken();
+    const formRequest = { ...request, type: 'phishguard:forms:inspect' };
+    const counts = { ok: true, forms: 2, http: 1, crossOrigin: 1, unknown: 0, limited: false };
+    expect(await center(formRequest, { ...popup, tab: fake.tab })).toEqual({ ok: false });
+    expect(await center({ ...formRequest, tabId: 99 })).toEqual({ ok: false });
+    fake.api.tabs.sendMessage.mockResolvedValueOnce({ ...counts, action: 'secret' } as never);
+    expect(await center(formRequest)).toEqual(counts);
+    expect(fake.api.tabs.sendMessage).toHaveBeenLastCalledWith(
+      1,
+      {
+        type: formRequest.type,
+        token,
+        origin: formRequest.origin,
+      },
+      { frameId: 0 },
+    );
+    fake.api.tabs.sendMessage.mockResolvedValueOnce({ ...counts, forms: 41 } as never);
+    expect(await center(formRequest)).toEqual({ ok: false });
+    fake.api.permissions.contains.mockResolvedValue(false);
+    expect(await center(formRequest)).toEqual({ ok: false });
+    expect(analyze).not.toHaveBeenCalled();
+  });
+  it('discards form result after same-origin URL changes during the read', async () => {
+    fake.storage[LINK_SCAN_ENABLED] = true;
+    const analyze = install();
+    await startToken();
+    const original = fake.tab.url;
+    fake.api.tabs.sendMessage.mockImplementationOnce(async () => {
+      fake.tab.url = 'https://mail.example.test/different';
+      return { ok: true, forms: 1, http: 1, crossOrigin: 0, unknown: 0, limited: false } as never;
+    });
+    try {
+      expect(await center({ ...request, type: 'phishguard:forms:inspect' })).toEqual({ ok: false });
+      expect(analyze).not.toHaveBeenCalled();
+    } finally {
+      fake.tab.url = original;
+    }
   });
   it('relays a bounded lookup only to authorized top-frame script and invalidates after navigation', async () => {
     fake.storage[LINK_SCAN_ENABLED] = true;

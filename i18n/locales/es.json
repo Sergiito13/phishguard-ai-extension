@@ -278,6 +278,13 @@
       "limited": "Límite alcanzado"
     },
     "scope": "{{count}} enlaces, {{origins}} orígenes. Un veredicto por origen. Hasta 150 enlaces y 20 orígenes; otros pueden quedar fuera.",
+    "forms": {
+      "title": "Formularios de acceso",
+      "inspect": "Inspeccionar formularios",
+      "scope": "Solo acciones declaradas de formularios con campo de contraseña visible. No lee datos ni envía formularios. HTTP u otro origen son precauciones, no phishing confirmado; el inicio de sesión único (SSO) puede usar otro origen. No cubre JavaScript, iframes ni destinos alternativos de botones.",
+      "result": "Formularios: {{count}}. Página o destino HTTP: {{http}}. Otro origen: {{crossOrigin}}. Destino no determinado: {{unknown}}. Los recuentos se solapan; cero avisos no significa seguro.",
+      "limited": "Revisión limitada a 500 campos y 40 formularios."
+    },
     "links": "Enlaces de esta página",
     "reviewOnly": "Solo revisión",
     "showAll": "Ver todos",

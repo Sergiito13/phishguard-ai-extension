@@ -7,6 +7,7 @@ import localEn from './destination-en.json';
 export type LinkVerdict = { origin: string; signals?: readonly DestinationSignal[] } & (
   { score: number; threshold: number } | { score?: undefined; threshold?: undefined }
 );
+export type LinkCopy = typeof localEn;
 export function strings(language: string) {
   return language.startsWith('es') ? localEs : localEn;
 }
@@ -132,7 +133,7 @@ function waveShape(paths: readonly [string, string, string?][], viewBox: string)
  * Compact protection seal: the mark is drawn over the page, without adding
  * elements to the original link or changing its layout.
  */
-export function linkBadge(language: string, localOnly = false): HTMLSpanElement {
+export function linkBadge(copy: LinkCopy, localOnly = false): HTMLSpanElement {
   const badge = make('span', 'position:absolute;inset:0;pointer-events:none;');
   badge.setAttribute('data-phishguard-seal', '');
   const icon = make(
@@ -152,9 +153,7 @@ export function linkBadge(language: string, localOnly = false): HTMLSpanElement 
   );
   const brand = make('span', 'font-weight:500;color:#56706b;', '· PhishGuard AI');
   caption.append(
-    document.createTextNode(
-      localOnly ? strings(language).link.localBadge : strings(language).link.badge,
-    ),
+    document.createTextNode(localOnly ? copy.link.localBadge : copy.link.badge),
     brand,
   );
   badge.append(icon, caption);
@@ -190,8 +189,12 @@ export function positionLinkBadge(
 }
 
 /** The popup's result banner, site and score adapted to the inline card. */
-export function linkResultCard(verdict: LinkVerdict, language: string): HTMLElement {
-  const { alert, link } = strings(language);
+export function linkResultCard(
+  verdict: LinkVerdict,
+  language: string,
+  texts: LinkCopy,
+): HTMLElement {
+  const { alert, link } = texts;
   const card = make(
     'section',
     'display:grid;gap:8px;box-sizing:border-box;padding:14px;background:radial-gradient(ellipse at 85% 0%,rgba(66,198,173,.08),transparent 55%),#071c1c;color:#f3fbf9;border:1px solid rgba(135,233,208,.24);border-radius:16px;box-shadow:0 12px 32px #0005;font:12px/1.45 "Geist Sans",system-ui,sans-serif;',
@@ -291,18 +294,19 @@ export function showLinkWarning(
   anchor: HTMLAnchorElement,
   verdict: LinkVerdict,
   language: string,
+  texts: LinkCopy,
   newTab: boolean,
   stillEnabled: () => boolean,
 ): () => void {
   const destination = destinationFor(anchor, verdict);
   if (!destination) return () => undefined;
-  const { alert, link } = strings(language);
+  const { alert, link } = texts;
   const previous = anchor;
   const backdrop = make(
     'div',
     'position:fixed;inset:0;display:grid;place-items:center;background:rgba(5,15,16,.62);pointer-events:auto;font:14px/1.5 system-ui;color:#f3fbf9;padding:16px;box-sizing:border-box;',
   );
-  const panel = linkResultCard(verdict, language);
+  const panel = linkResultCard(verdict, language, texts);
   panel.setAttribute('role', 'alertdialog');
   panel.setAttribute('aria-modal', 'true');
   panel.setAttribute('aria-label', verdict.score === undefined ? link.localTitle : alert.title);

@@ -35,9 +35,12 @@ import {
   INTERFACE_LANGUAGE_KEY,
   IN_PAGE_WARNINGS_ENABLED_KEY,
 } from '../lib/preferences/analysisPreferences';
-// Keep the full dictionaries in the popup, not in the independent background bundle.
-import { inPageAlert as esInPageAlert, threatAlert as esThreatAlert } from '../i18n/locales/es.json';
-import { inPageAlert as enInPageAlert, threatAlert as enThreatAlert } from '../i18n/locales/en.json';
+// Reuse the packaged dictionary. English remains an offline fallback for alert delivery.
+import { bundledLocale } from '../i18n/bundledLocale';
+import {
+  inPageAlert as enInPageAlert,
+  threatAlert as enThreatAlert,
+} from '../i18n/locales/en.json';
 
 // A badge is scoped to a browser TAB, not globally to all websites.
 // This bridge supports Chrome MV3 (action) and Firefox MV2 (browserAction).
@@ -92,6 +95,7 @@ export default defineBackground(() => {
     prepareCache,
     () => cacheControl.capture(),
     (ticket) => cacheControl.isCurrent(ticket),
+    async (language) => (await bundledLocale(language)).destinationCopy,
   );
   const badgeTabIds = new Set<number>();
   const activeWarnings = new WarningRegistry();
@@ -194,7 +198,10 @@ export default defineBackground(() => {
       const latest = await readWarningPreferences((keys) => browser.storage.local.get(keys));
       if (!latest.enabled) return;
       const code = latest.language ?? browser.i18n.getUILanguage();
-      const texts = code.toLowerCase().startsWith('es') ? esInPageAlert : enInPageAlert;
+      const texts = await bundledLocale(code).then(
+        (locale) => locale.inPageAlert,
+        () => enInPageAlert,
+      );
 
       if (
         signal.aborted ||
@@ -244,7 +251,8 @@ export default defineBackground(() => {
   async function isStillCurrent(tabId: number, origin: string) {
     try {
       const tab = await browser.tabs.get(tabId);
-      if (!tab.active || privacy(tab) !== false || !tab.url || tab.status === 'loading') return false;
+      if (!tab.active || privacy(tab) !== false || !tab.url || tab.status === 'loading')
+        return false;
       const current = new URL(tab.url);
       return current.origin === origin;
     } catch {
@@ -296,7 +304,10 @@ export default defineBackground(() => {
     const chosenLanguage = stored[INTERFACE_LANGUAGE_KEY];
     const browserLanguage = browser.i18n.getUILanguage();
     const language = typeof chosenLanguage === 'string' ? chosenLanguage : browserLanguage;
-    const messages = language.toLowerCase().startsWith('es') ? esThreatAlert : enThreatAlert;
+    const messages = await bundledLocale(language).then(
+      (locale) => locale.threatAlert,
+      () => enThreatAlert,
+    );
     const hostname = new URL(origin).hostname.slice(0, 60);
 
     try {
@@ -408,7 +419,13 @@ export default defineBackground(() => {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
       return (
         !controller.signal.aborted &&
-        matchesScopedNavigation(request, tab, windowId, incognito, browser.extension.inIncognitoContext)
+        matchesScopedNavigation(
+          request,
+          tab,
+          windowId,
+          incognito,
+          browser.extension.inIncognitoContext,
+        )
       );
     };
     signal.addEventListener('abort', cancel, { once: true });
@@ -422,7 +439,13 @@ export default defineBackground(() => {
       incognito = privacy(tab);
       if (
         controller.signal.aborted ||
-        !matchesScopedNavigation(request, tab, windowId, incognito, browser.extension.inIncognitoContext)
+        !matchesScopedNavigation(
+          request,
+          tab,
+          windowId,
+          incognito,
+          browser.extension.inIncognitoContext,
+        )
       ) {
         return { ok: false, translationKey: 'errors.invalidUrl' };
       }
@@ -432,7 +455,8 @@ export default defineBackground(() => {
         if (!(await current())) return { ok: false, translationKey: 'errors.unexpected' };
         return { ok: true, result, source };
       }
-      if (!cacheControl.isCurrent(ticket)) return { ok: false, translationKey: 'errors.unexpected' };
+      if (!cacheControl.isCurrent(ticket))
+        return { ok: false, translationKey: 'errors.unexpected' };
       await prepareCache();
       if (!(await current()) || !cacheControl.isCurrent(ticket)) {
         return { ok: false, translationKey: 'errors.unexpected' };
@@ -474,7 +498,8 @@ export default defineBackground(() => {
       }
       void hideWarning(tabId);
       void setTabBadge(tabId, false);
-      if (tab.active && tab.status !== 'loading') void analyzeActiveOrigin(changeInfo.url, tabId, cacheControl.capture());
+      if (tab.active && tab.status !== 'loading')
+        void analyzeActiveOrigin(changeInfo.url, tabId, cacheControl.capture());
     } else if (changeInfo.status === 'loading') {
       // Reloads can replace a document without changing its URL.
       lifecycle.cancel(tabId);
@@ -540,12 +565,17 @@ export default defineBackground(() => {
         browser.runtime.id,
         browser.runtime.getURL('/popup.html'),
         activeRegularTab,
-        () => cacheControl.clear(data.kind === 'data-reset' ? async () => {
-          stopBackgroundAnalysis();
-          coordinator.cancelAll();
-          dismissedOnTab.clear();
-          await history.resetAnalysisData();
-        } : undefined),
+        () =>
+          cacheControl.clear(
+            data.kind === 'data-reset'
+              ? async () => {
+                  stopBackgroundAnalysis();
+                  coordinator.cancelAll();
+                  dismissedOnTab.clear();
+                  await history.resetAnalysisData();
+                }
+              : undefined,
+          ),
       ).then(sendResponse);
       return true;
     }
@@ -619,8 +649,6 @@ export default defineBackground(() => {
       hideWarnings: hideAllWarnings,
       clearNotifications: () => notifiedOrigins.clear(),
       write: (changes) => browser.storage.local.set(changes),
-    }).catch(() =>
-      logDiagnostic('preferences.permission-repair-failed'),
-    );
+    }).catch(() => logDiagnostic('preferences.permission-repair-failed'));
   });
 });
